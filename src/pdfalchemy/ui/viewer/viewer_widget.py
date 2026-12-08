@@ -236,6 +236,15 @@ class PdfViewerWidget(QWidget):
         if self._pdf is not None:
             self._pdf.save_copy(file_path)
 
+    def pdf_data(self) -> bytes:
+        """The document as shown (with unsaved edits), as PDF bytes.
+
+        Raises :class:`ValueError` if no document is open.
+        """
+        if self._pdf is None:
+            raise ValueError("No document is open.")
+        return self._pdf.data
+
     def _show_data(self, data: bytes) -> None:
         buffer = QBuffer(self)
         buffer.setData(QByteArray(data))

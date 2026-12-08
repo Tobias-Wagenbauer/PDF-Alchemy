@@ -152,7 +152,8 @@ Borders are always **1px**, using the `border` token above — no shadows.
 - **Tab menu:** a standard menu with a non-interactive header naming the
   target tab (`text.secondary`, caption size, semibold), or
   "name.pdf + N more" for a multi-selection, followed by a separator and
-  the actions with icons: "Merge with..." (a submenu listing the other
+  the actions with icons: "Print..." ("Print N documents..." for a
+  multi-selection), then "Merge with..." (a submenu listing the other
   documents as checkable entries plus "Merge"; it stays open while
   checking) or "Merge all files", then Close. Merge tabs have no menu.
 - **Merge tab:** `surface.0` background. The source columns (as many as

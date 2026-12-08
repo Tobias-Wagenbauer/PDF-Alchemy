@@ -1,4 +1,5 @@
-"""Small line icons painted in code (close, pop-out, more, fit, merge, add page, grip).
+"""Small line icons painted in code (close, pop-out, more, fit, merge, add page,
+grip, print).
 
 Painting them keeps the icon set tiny and theme-aware without shipping
 image files; they follow the outline style described in docs/DESIGN.md.
@@ -116,6 +117,25 @@ def _paint_pages_interleave(painter: QPainter, color: QColor) -> None:
         painter.drawRect(QRectF(x, 1.5 + row * 4.75, 7.0, 3.5))
 
 
+def _paint_print(painter: QPainter, color: QColor) -> None:
+    painter.setPen(_pen(color))
+    # Paper going in at the top, the printer body, and the printed sheet.
+    painter.drawPolyline(
+        [QPointF(4.5, 5.5), QPointF(4.5, 1.5), QPointF(11.5, 1.5), QPointF(11.5, 5.5)]
+    )
+    painter.drawPolyline(
+        [
+            QPointF(4.5, 11.5),
+            QPointF(1.5, 11.5),
+            QPointF(1.5, 5.5),
+            QPointF(14.5, 5.5),
+            QPointF(14.5, 11.5),
+            QPointF(11.5, 11.5),
+        ]
+    )
+    painter.drawRect(QRectF(4.5, 9.0, 7.0, 5.5))
+
+
 def _paint_grip(painter: QPainter, color: QColor) -> None:
     painter.setPen(_pen(color))
     for y in (5.0, 8.0, 11.0):
@@ -186,6 +206,11 @@ def interleave_icon() -> QIcon:
 def grip_icon() -> QIcon:
     """Three horizontal lines ("drag to move")."""
     return _make_icon(_paint_grip)
+
+
+def print_icon() -> QIcon:
+    """A printer with a sheet coming out ("print")."""
+    return _make_icon(_paint_print)
 
 
 def fit_width_icon() -> QIcon:

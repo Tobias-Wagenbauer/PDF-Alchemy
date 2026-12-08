@@ -10,6 +10,14 @@ once a first release is published.
 
 ### Added
 
+- Printing: File → Print... (Ctrl+P) prints the current tab; the tab menu's
+  "Print..." ("Print N documents..." for a multi-selection) prints the
+  selected tabs. Each document gets its own native print dialog (page
+  range, current page, copies; the printer and settings carry over to the
+  next document) and its own print job, with its tab shown behind the
+  dialog. Cancelling a dialog skips the remaining documents. Unsaved edits
+  and merge tabs print as shown; pages are fit to the paper and landscape
+  pages are turned to fit portrait paper (and vice versa).
 - File dialogs remember the folder last used (persisted in `QSettings`, so
   also across restarts): File → Open starts there, and Save As / Save a Copy
   use it when the suggested file name has no folder of its own.

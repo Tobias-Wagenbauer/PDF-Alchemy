@@ -8,7 +8,8 @@ label eliding) this adds:
   document (e.g. a merge in progress) have no "..." button or menu,
 * multi-selection: Ctrl+click toggles a tab, Shift+click selects a range,
 * a context menu (right-click or the "..." button) acting on the selection,
-  with Close and the merge entries ("Merge with..." / "Merge all files").
+  with Print, the merge entries ("Merge with..." / "Merge all files") and
+  Close.
 
 The current tab is always part of the selection. Tabs are tracked by their
 button widget rather than by index, so the selection survives reordering,
@@ -103,6 +104,9 @@ class DocumentTabBar(QTabBar):
     #: Emitted with the indices of the document tabs to merge, in the order
     #: their documents should appear in the merge view.
     merge_requested = Signal(list)
+
+    #: Emitted with the (ascending) indices of the selected tabs to print.
+    print_requested = Signal(list)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -206,6 +210,7 @@ class DocumentTabBar(QTabBar):
             selection_mergeable=all(self.is_document_tab(i) for i in indices),
         )
         menu.close_requested.connect(lambda: self._request_close(targets))
+        menu.print_requested.connect(lambda: self._request_print(targets))
         menu.merge_with_requested.connect(
             lambda positions: self._request_merge(
                 [targets[0], *(others[p] for p in positions)]
@@ -227,6 +232,11 @@ class DocumentTabBar(QTabBar):
         indices = sorted(i for i in (self._index_of(b) for b in targets) if i >= 0)
         if indices:
             self.close_requested.emit(indices)
+
+    def _request_print(self, targets: list[QWidget]) -> None:
+        indices = sorted(i for i in (self._index_of(b) for b in targets) if i >= 0)
+        if indices:
+            self.print_requested.emit(indices)
 
     def _request_merge(self, targets: list[QWidget]) -> None:
         indices = [i for i in (self._index_of(b) for b in targets) if i >= 0]

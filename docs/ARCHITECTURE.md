@@ -67,7 +67,9 @@ Thin layer connecting `core/` logic to OS/Qt facilities that aren't pure PDF
 logic.
 
 - `print_service.py` — wraps `QPrinter`/`QPrintDialog` for the Windows print
-  pipeline.
+  pipeline: `print_document()` asks for the settings with the native dialog
+  and prints one document (PDF bytes) as one job, rendering its pages via
+  `QPdfDocument` and fitting them to the paper.
 - `file_service.py` — open/save dialogs, file association handling, path
   utilities.
 - `recent_files.py` — tracks recently opened files, persisted between
@@ -83,15 +85,17 @@ All PySide6-specific code lives here. Widgets call into `services/` and
 - `main_window.py` — top-level window: menu bar, toolbar, docking panels.
   Composes the document tabs and sidebar panel side by side in a
   `QSplitter`; the sidebar always follows the current tab. Owns the
-  Save / Save As / Save a Copy actions and asks about unsaved changes
-  before tabs or the window close.
+  Save / Save As / Save a Copy and Print actions (File menu: current tab
+  only; the tab menu prints the selection, one dialog and job per
+  document) and asks about unsaved changes before tabs or the window close.
 - `tabs/` — document tabs package:
   - `document_tabs.py` — `DocumentTabWidget`: the tab bar plus a stack with
     one tab content per tab (or the empty-state card). A tab content is a
     `PdfViewerWidget` or a `MergeView`; both offer `title`, `file_path`,
-    `is_modified`, `can_save`, `suggested_path`, `save()`, `save_copy()` and
-    `document_state_changed`, which is all `MainWindow` needs for saving and
-    closing. Only the current viewer's signals are forwarded, and switching
+    `is_modified`, `can_save`, `suggested_path`, `save()`, `save_copy()`,
+    `pdf_data()` and `document_state_changed`, which is all `MainWindow`
+    needs for saving, printing and closing. Only the current viewer's
+    signals are forwarded, and switching
     tabs re-emits the new viewer's page position and search results.
     `open_merge()` opens a merge tab for the documents of some tabs; once
     the merge is saved, its tab is replaced by a viewer of the saved file.
@@ -100,8 +104,9 @@ All PySide6-specific code lives here. Widgets call into `services/` and
     (tracked per tab, so it survives reordering) and the context menu.
     Tabs not showing a document (merge tabs) have no "..." button or menu.
   - `tab_menu.py` — `TabContextMenu`, headed by the target tab name(s), with
-    "Merge with..." (a checklist of the other documents) for one tab or
-    "Merge all files" for several, and Close.
+    "Print..." ("Print N documents..." for several), "Merge with..." (a
+    checklist of the other documents) for one tab or "Merge all files" for
+    several, and Close.
 - `merge/` — the merge tab package:
   - `merge_view.py` — `MergeView`: one column per source document around
     the merged document's column, sized so about 2.5 source pages fit a

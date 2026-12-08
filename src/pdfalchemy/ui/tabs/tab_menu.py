@@ -7,7 +7,7 @@ from PySide6.QtGui import QAction, QKeyEvent, QMouseEvent
 from PySide6.QtWidgets import QLabel, QMenu, QWidget, QWidgetAction
 
 from pdfalchemy.core.merge import MAX_MERGE_SOURCES
-from pdfalchemy.ui.icons import close_icon, merge_icon
+from pdfalchemy.ui.icons import close_icon, merge_icon, print_icon
 
 #: The header is elided beyond this width (px) so long file names don't
 #: stretch the menu across the screen.
@@ -21,6 +21,11 @@ def menu_title(names: list[str]) -> str:
     if len(names) <= 1:
         return names[0] if names else ""
     return f"{names[0]} + {len(names) - 1} more"
+
+
+def print_label(count: int) -> str:
+    """``"Print..."`` for one tab, ``"Print 3 documents..."`` for three."""
+    return f"Print {count} documents..." if count > 1 else "Print..."
 
 
 class _CheckListMenu(QMenu):
@@ -52,12 +57,14 @@ class _CheckListMenu(QMenu):
 class TabContextMenu(QMenu):
     """Names the tab(s) it applies to in a header, followed by the actions.
 
-    For a single tab, "Merge with..." lists ``merge_candidates`` (names of
-    the other documents) to check; for several, "Merge all files" merges
-    them, if ``selection_mergeable`` and within :data:`MAX_MERGE_SOURCES`.
+    "Print..." prints the tab(s), each as its own print job. For a single
+    tab, "Merge with..." lists ``merge_candidates`` (names of the other
+    documents) to check; for several, "Merge all files" merges them, if
+    ``selection_mergeable`` and within :data:`MAX_MERGE_SOURCES`.
     """
 
     close_requested = Signal()
+    print_requested = Signal()
     #: Emitted with the positions (in ``merge_candidates``) of the checked
     #: documents to merge the tab with.
     merge_with_requested = Signal(list)
@@ -88,6 +95,10 @@ class TabContextMenu(QMenu):
         header_action = QWidgetAction(self)
         header_action.setDefaultWidget(header)
         self.addAction(header_action)
+        self.addSeparator()
+
+        self.print_action = self.addAction(print_icon(), print_label(len(names)))
+        self.print_action.triggered.connect(self.print_requested)
         self.addSeparator()
 
         self.merge_with_menu: QMenu | None = None

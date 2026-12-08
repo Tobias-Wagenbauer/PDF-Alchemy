@@ -3,7 +3,9 @@
 Each open PDF gets its own tab (see ``ui/tabs/``), and so does each merge in
 progress (see ``ui/merge/``); the sidebar always reflects the current tab.
 The File menu saves the current tab's document (Save / Save As / Save a
-Copy), and closing a tab or the window asks what to do with unsaved changes.
+Copy) and prints it (Print, Ctrl+P); the tab menu prints all selected tabs,
+one print dialog and job per document. Closing a tab or the window asks
+what to do with unsaved changes.
 Toolbar, thumbnail panel, and more editing actions (rotate/split/sign) will
 be added later.
 """
@@ -17,6 +19,7 @@ from pypdf.errors import PyPdfError
 from PySide6.QtCore import QByteArray, QCoreApplication, QSettings, Qt
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
 from PySide6.QtPdf import QPdfDocument
+from PySide6.QtPrintSupport import QPrinter
 from PySide6.QtWidgets import QMainWindow, QMessageBox, QSplitter
 
 from pdfalchemy.services.file_service import (
@@ -24,6 +27,11 @@ from pdfalchemy.services.file_service import (
     in_directory,
     prompt_open_pdf_paths,
     prompt_save_pdf_path,
+)
+from pdfalchemy.services.print_service import (
+    PrintError,
+    create_printer,
+    print_document,
 )
 from pdfalchemy.ui.merge import MergeView
 from pdfalchemy.ui.sidebar import DEFAULT_WIDTH as SIDEBAR_DEFAULT_WIDTH
@@ -59,6 +67,9 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle(_DEFAULT_TITLE)
         self.resize(900, 1000)
+        # Created on first print (looking up the printers takes a moment)
+        # and kept, so the chosen printer and settings carry over.
+        self._printer: QPrinter | None = None
 
         self._tabs = DocumentTabWidget(self)
         self._sidebar = SidebarPanel(self)
@@ -67,6 +78,7 @@ class MainWindow(QMainWindow):
         self._tabs.open_requested.connect(self._handle_open)
         self._tabs.close_requested.connect(self._close_tabs)
         self._tabs.merge_requested.connect(self._open_merge)
+        self._tabs.print_requested.connect(self._print_tabs)
         self._tabs.merge_arrangement_changed.connect(self._update_merge_documents)
         self._tabs.current_document_state_changed.connect(self._update_document_state)
         self._tabs.search_results_changed.connect(self._sidebar.update_search_results)
@@ -159,6 +171,10 @@ class MainWindow(QMainWindow):
         self.save_copy_action = QAction("Save a Cop&y...", self)
         self.save_copy_action.triggered.connect(self._handle_save_copy)
 
+        self.print_action = QAction("&Print...", self)
+        self.print_action.setShortcut(QKeySequence.StandardKey.Print)
+        self.print_action.triggered.connect(self._handle_print)
+
         self.close_action = QAction("&Close", self)
         self.close_action.setShortcut(QKeySequence.StandardKey.Close)
         self.close_action.triggered.connect(self._handle_close)
@@ -188,6 +204,8 @@ class MainWindow(QMainWindow):
         file_menu.addAction(self.save_action)
         file_menu.addAction(self.save_as_action)
         file_menu.addAction(self.save_copy_action)
+        file_menu.addSeparator()
+        file_menu.addAction(self.print_action)
         file_menu.addSeparator()
         file_menu.addAction(self.close_action)
         file_menu.addSeparator()
@@ -316,6 +334,57 @@ class MainWindow(QMainWindow):
             f"Failed to save:\n{file_path}\n\nReason: {_save_error_reason(error)}",
         )
 
+    # -- Printing --------------------------------------------------------------
+
+    def _handle_print(self) -> None:
+        if (content := self._tabs.current_content()) is not None:
+            self._print([content])
+
+    def _print_tabs(self, indices: list[int]) -> None:
+        contents = [self._tabs.content_at(index) for index in indices]
+        self._print([c for c in contents if c is not None])
+
+    def _print(self, contents: list[TabContent]) -> None:
+        """Print each document as its own job, with its own print dialog.
+
+        The native dialog can't name the document, so its tab is shown behind
+        the dialog. Stops at the first cancel or failure; the tab that was
+        current before is current again afterwards.
+        """
+        printable = [content for content in contents if content.can_save]
+        if not printable:
+            return
+        if self._printer is None:
+            self._printer = create_printer()
+        previous = self._tabs.current_content()
+        try:
+            for content in printable:
+                self._tabs.set_current_content(content)
+                if not self._print_one(content, self._printer):
+                    return
+        finally:
+            if previous is not None:
+                self._tabs.set_current_content(previous)
+
+    def _print_one(self, content: TabContent, printer: QPrinter) -> bool:
+        """Print ``content``; ``False`` if cancelled or it failed (reported)."""
+        current_page = (
+            content.page_position()[0] - 1
+            if isinstance(content, PdfViewerWidget)
+            else None
+        )
+        try:
+            return print_document(
+                self, printer, content.title, content.pdf_data(), current_page
+            )
+        except (PrintError, ValueError, PyPdfError) as error:
+            QMessageBox.warning(
+                self,
+                "Could not print",
+                f'Failed to print "{content.title}".\n\nReason: {error}',
+            )
+            return False
+
     # -- Unsaved changes ------------------------------------------------------
 
     def _resolve_unsaved_changes(self, contents: list[TabContent]) -> bool:
@@ -391,6 +460,7 @@ class MainWindow(QMainWindow):
         self.find_action.setEnabled(isinstance(content, PdfViewerWidget))
         self.save_as_action.setEnabled(can_save)
         self.save_copy_action.setEnabled(can_save)
+        self.print_action.setEnabled(can_save)
         self.save_action.setEnabled(
             can_save and (content.is_modified or content.file_path is None)
         )

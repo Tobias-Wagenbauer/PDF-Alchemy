@@ -503,6 +503,13 @@ class MergeView(QWidget):
         """Write the merged document to ``file_path``, keeping this view as is."""
         write_file_atomically(file_path, self._model.build())
 
+    def pdf_data(self) -> bytes:
+        """The merged document as PDF bytes.
+
+        Raises :class:`ValueError` without pages.
+        """
+        return self._model.build()
+
     # -- Source columns --------------------------------------------------------
 
     @property

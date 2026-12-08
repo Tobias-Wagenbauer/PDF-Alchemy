@@ -3,7 +3,8 @@
 A tab shows either a :class:`PdfViewerWidget` (an open document) or a
 :class:`MergeView`. Both offer the same "tab content" interface: ``title``,
 ``file_path``, ``is_modified``, ``can_save``, ``suggested_path``, ``save()``,
-``save_copy()`` and the ``document_state_changed`` signal.
+``save_copy()``, ``pdf_data()`` (for printing) and the
+``document_state_changed`` signal.
 
 Each viewer keeps its own scroll position, zoom and search. Only the current
 viewer's signals are forwarded, and switching tabs re-emits the new tab's
@@ -69,6 +70,10 @@ class DocumentTabWidget(QWidget):
     #: (see :meth:`open_merge`), so the owner can report failures.
     merge_requested = Signal(list)
 
+    #: Emitted with the (ascending) indices of the tabs the user wants to
+    #: print, each as its own print job.
+    print_requested = Signal(list)
+
     #: The current merge tab's ``arrangement_changed``.
     merge_arrangement_changed = Signal()
 
@@ -86,6 +91,7 @@ class DocumentTabWidget(QWidget):
         self._tab_bar.currentChanged.connect(self._on_current_changed)
         self._tab_bar.close_requested.connect(self.close_requested)
         self._tab_bar.merge_requested.connect(self.merge_requested)
+        self._tab_bar.print_requested.connect(self.print_requested)
 
         self._tab_strip = QWidget(self)
         self._tab_strip.setObjectName("documentTabStrip")
