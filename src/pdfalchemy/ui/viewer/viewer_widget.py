@@ -17,6 +17,7 @@ highlight overlay each live in their own module of this package.
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 
 from pypdf import PdfWriter
 from PySide6.QtCore import (
@@ -164,6 +165,21 @@ class PdfViewerWidget(QWidget):
     def is_modified(self) -> bool:
         """Whether the open document has unsaved edits."""
         return self._pdf is not None and self._pdf.is_modified
+
+    @property
+    def title(self) -> str:
+        """Name shown on the tab: the file name, or "Untitled"."""
+        return Path(self.file_path).name if self.file_path else "Untitled"
+
+    @property
+    def can_save(self) -> bool:
+        """Whether there is a document to save."""
+        return self._pdf is not None
+
+    @property
+    def suggested_path(self) -> str:
+        """Path the Save As dialog starts with: the document's own file."""
+        return self.file_path or ""
 
     def load(self, file_path: str) -> QPdfDocument.Error:
         """Load a PDF file for viewing.

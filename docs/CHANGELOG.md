@@ -47,9 +47,64 @@ once a first release is published.
   `PdfViewerWidget.apply_edit()`, which re-renders the page view keeping
   zoom, scroll position and search. Saving rewrites the whole file, so it
   invalidates existing digital signatures.
+- Merging (first draft, up to 10 documents): the tab menu has "Merge
+  with..." for a single tab (a checklist of the other open documents that
+  stays open while checking, then "Merge") and "Merge all files" for
+  several selected tabs (disabled with a tooltip beyond 10). Either opens a
+  "Merging" tab, marked unsaved from the start, with pop-out and close
+  buttons but no "..." menu. Each document gets a column of its pages
+  (about 2.5 per column height) left or right of the merged document in
+  the centre; by default the first half go left and the rest right, in tab
+  order. As many columns are shown as fit next to the merged document
+  (pages are never scaled down); if there are more documents than that,
+  the first ones in tab order are shown, split evenly left and right, and
+  the hidden ones sit at the outer ends. When the window gets narrower, the
+  outermost columns are hidden, keeping both sides balanced. The sidebar's
+  "Documents" list shows the
+  documents top to bottom in their left-to-right order, split by a "Merged
+  document" row: dragging a row rearranges the columns (also across
+  sides), and its checkbox shows or hides the column (the count reads e.g.
+  "3 of 6 shown · room for 4";
+  without room, empty checkboxes are disabled). Pages are dragged into
+  "Drag page here" drop zones (one page-sized
+  placeholder at first, then short zones before, between and after the
+  pages), or double-clicked to add them at the end. Each drop zone is
+  split 4:1 into the drop area and an "Add empty" button styled like it
+  (text shown when there's room, otherwise just the icon with a tooltip);
+  the empty page is sized like the neighbouring page, A4 if empty. Each
+  source column's header has a "..." menu to "Append remaining pages to
+  top" or "to bottom" of the merged document (in page order).
+  A used page leaves a short outline with its page
+  number in its column; the "x" above a merged page puts it back. Merged
+  pages can be dragged to another drop zone to reorder them. The merge
+  works on a snapshot of the documents (including unsaved edits). Saving
+  (Ctrl+S, File → Save / Save As..., or the "Save merged document..."
+  button at the bottom of the merge sidebar, enabled once there are pages)
+  asks for a file name, suggesting "Merged.pdf" ("Merged (2).pdf", ... if
+  taken) in the first document's folder, and turns the tab into a normal
+  document tab; Save a Copy... writes the file and keeps the merge tab;
+  closing an unsaved merge tab always asks first. Below "Documents", the
+  sidebar shows "Quick merge" and "Detailed merge" (empty) instead of the
+  page and search sections. Quick merge has two buttons, "Append" and
+  "Interleave", which open the same panel: a list of the documents (drag
+  to reorder, uncheck to leave one out) and an "Append now" / "Interleave
+  now" button. Append fills the merged document with all pages of the
+  checked documents, one document after another; Interleave takes one page
+  of each checked document in turn (all first pages in list order, then
+  all second pages, ...; a document out of pages is skipped). The result is
+  exactly as if placed by hand; the unchecked documents' pages stay in
+  their columns. If the merged document already has pages, "Replace
+  current merge" must be checked first.
+  `core/merge.py` (`MergeModel`) holds the merge state and builds the PDF;
+  the UI is in `ui/merge/`.
 
 ### Changed
 
+- Tabs can show other content than a document viewer (a merge in
+  progress): `DocumentTabWidget` emits `current_content_changed` (was
+  `current_viewer_changed`) and offers `content_at()` / `current_content()`
+  / `contents()`; `current_viewer()` / `viewer_at()` return only viewers.
+  `PdfViewerWidget` gained `title` and `can_save`.
 - The viewer renders the document from memory instead of from the file, so
   an open PDF is no longer locked on disk (Windows would refuse to overwrite
   it). `DocumentTabWidget` now emits `close_requested` instead of closing

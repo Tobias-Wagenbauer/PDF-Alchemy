@@ -1,4 +1,4 @@
-"""Small line icons painted in code (close, pop-out, more, fit width/height).
+"""Small line icons painted in code (close, pop-out, more, fit, merge, add page, grip).
 
 Painting them keeps the icon set tiny and theme-aware without shipping
 image files; they follow the outline style described in docs/DESIGN.md.
@@ -70,6 +70,58 @@ def _paint_fit_height(painter: QPainter, color: QColor) -> None:
     _paint_fit_width(painter, color)
 
 
+def _page_outline(x: float, y: float, width: float, height: float) -> list[QPointF]:
+    """A page with a folded top-right corner."""
+    fold = min(width, height) * 0.35
+    return [
+        QPointF(x + width - fold, y),
+        QPointF(x, y),
+        QPointF(x, y + height),
+        QPointF(x + width, y + height),
+        QPointF(x + width, y + fold),
+        QPointF(x + width - fold, y),
+        QPointF(x + width - fold, y + fold),
+        QPointF(x + width, y + fold),
+    ]
+
+
+def _paint_add_page(painter: QPainter, color: QColor) -> None:
+    painter.setPen(_pen(color))
+    painter.drawPolyline(_page_outline(3.0, 1.5, 9.0, 12.0))
+    painter.drawLine(QPointF(7.5, 6.0), QPointF(7.5, 11.0))
+    painter.drawLine(QPointF(5.0, 8.5), QPointF(10.0, 8.5))
+
+
+def _paint_merge(painter: QPainter, color: QColor) -> None:
+    painter.setPen(_pen(color))
+    # Two lines joining into one arrow.
+    painter.drawPolyline([QPointF(3.0, 2.5), QPointF(3.0, 5.0), QPointF(8.0, 9.0)])
+    painter.drawPolyline([QPointF(13.0, 2.5), QPointF(13.0, 5.0), QPointF(8.0, 9.0)])
+    painter.drawLine(QPointF(8.0, 9.0), QPointF(8.0, 13.5))
+    painter.drawPolyline([QPointF(5.5, 11.0), QPointF(8.0, 13.5), QPointF(10.5, 11.0)])
+
+
+def _paint_pages_append(painter: QPainter, color: QColor) -> None:
+    painter.setPen(_pen(color))
+    painter.drawRect(QRectF(4.5, 1.5, 7.0, 5.5))
+    painter.drawRect(QRectF(4.5, 9.0, 7.0, 5.5))
+    painter.drawLine(QPointF(6.5, 4.25), QPointF(9.5, 4.25))
+    painter.drawLine(QPointF(8.0, 10.25), QPointF(8.0, 13.25))
+    painter.drawLine(QPointF(6.5, 11.75), QPointF(9.5, 11.75))
+
+
+def _paint_pages_interleave(painter: QPainter, color: QColor) -> None:
+    painter.setPen(_pen(color))
+    for row, x in enumerate((2.5, 6.5, 2.5)):
+        painter.drawRect(QRectF(x, 1.5 + row * 4.75, 7.0, 3.5))
+
+
+def _paint_grip(painter: QPainter, color: QColor) -> None:
+    painter.setPen(_pen(color))
+    for y in (5.0, 8.0, 11.0):
+        painter.drawLine(QPointF(3.5, y), QPointF(12.5, y))
+
+
 def _pen(color: QColor) -> QPen:
     pen = QPen(color, 1.4)
     pen.setCapStyle(Qt.PenCapStyle.RoundCap)
@@ -109,6 +161,31 @@ def popout_icon() -> QIcon:
 def more_icon() -> QIcon:
     """A horizontal "..." icon."""
     return _make_icon(_paint_more)
+
+
+def add_page_icon() -> QIcon:
+    """A page with a "+" ("add empty page")."""
+    return _make_icon(_paint_add_page)
+
+
+def merge_icon() -> QIcon:
+    """Two lines joining into one arrow ("merge documents")."""
+    return _make_icon(_paint_merge)
+
+
+def append_icon() -> QIcon:
+    """Two stacked pages with a "+" ("append documents")."""
+    return _make_icon(_paint_pages_append)
+
+
+def interleave_icon() -> QIcon:
+    """Pages alternating left and right ("interleave documents")."""
+    return _make_icon(_paint_pages_interleave)
+
+
+def grip_icon() -> QIcon:
+    """Three horizontal lines ("drag to move")."""
+    return _make_icon(_paint_grip)
 
 
 def fit_width_icon() -> QIcon:

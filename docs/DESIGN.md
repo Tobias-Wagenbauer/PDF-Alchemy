@@ -152,7 +152,51 @@ Borders are always **1px**, using the `border` token above — no shadows.
 - **Tab menu:** a standard menu with a non-interactive header naming the
   target tab (`text.secondary`, caption size, semibold), or
   "name.pdf + N more" for a multi-selection, followed by a separator and
-  the actions with icons.
+  the actions with icons: "Merge with..." (a submenu listing the other
+  documents as checkable entries plus "Merge"; it stays open while
+  checking) or "Merge all files", then Close. Merge tabs have no menu.
+- **Merge tab:** `surface.0` background. The source columns (as many as
+  fit next to the merged document, never scaled down) use
+  `surface.1`, each headed by the file name (`text.secondary`, caption,
+  semibold) and a 20x20 "..." menu button (styled like the tab buttons;
+  "Append remaining pages to top / to bottom"), with a `border` divider
+  below the header. They list their pages with the
+  page number below each (caption, `text.secondary`), sized so about 2.5
+  pages fit the column height. A page already used in the merged document
+  leaves a 28px dashed `border` outline with "Page N" (`text.disabled`).
+  The centre column ("Merged document") shows pages 1.5x the size of the
+  source pages, each with a 20x20 "x" button above its top-right corner
+  (styled like the tab buttons). A drop zone is split 4:1 (8px gap): the
+  drop area has a dashed 1px outline (`#45444D`, `radius.md`) with
+  "Drag page here" (`text.secondary`); the "Add empty" button next to it
+  has the same dashed outline (solid with `surface.2` fill on hover,
+  `accent.muted` / `accent.default` border when pressed) and shows the add
+  page icon with "Add empty" beside or under it when there's room, else
+  the icon only (tooltip "Add empty page"). While a page is dragged over
+  the drop area it gets an `accent.muted` fill and a solid
+  `accent.default` border. An empty
+  merge shows a single page-sized drop zone; otherwise zones are 48px high
+  and as wide as the widest page.
+- **Sidebar (merge tab):** "Documents" heading with a caption line below
+  it (`text.secondary`), e.g. "3 of 6 shown · room for 4", then a list (`surface.1`, 1px
+  `border`, `radius.sm`) of the documents in their left-to-right screen
+  order. Each row has a checkbox (12px, `#45444D` outline; filled
+  `accent.default` when checked; `border` outline when there's no room to
+  show it), a grip icon (≡) and the file name; rows are dragged to reorder.
+  An italic, centred "— Merged document —" row (`text.secondary`) separates
+  the left from the right columns. Hover `surface.2`, selection
+  `accent.muted`. Then "Quick merge" with two 32x32 icon buttons, Append
+  and Interleave (`surface.2` fill, `border` outline, `surface.3` on hover;
+  the active one shows `accent.muted` with an `accent.default` border while
+  the panel is open; only one can be active). The shared panel below them:
+  a caption hint (`text.secondary`) explaining the active mode, a document
+  list styled like the Documents list (grip, checkbox, name), and, only if
+  the merged document already has pages, a caption warning plus a
+  "Replace current merge" checkbox; then a primary "Append now" /
+  "Interleave now" button, disabled until something is checked (and the
+  replacement confirmed). Then "Detailed merge". At the bottom of the panel
+  (above the logo), a full-width primary button "Save merged document..."
+  (semibold, 8px/12px padding), disabled while the merge has no pages.
 
 ## Iconography
 
@@ -161,7 +205,8 @@ Borders are always **1px**, using the `border` token above — no shadows.
 - Single color: `text.secondary` normally, `text.primary` on hover, and
   `accent.default` when representing an active/selected tool.
 - Currently painted in code by [`ui/icons.py`](../src/pdfalchemy/ui/icons.py)
-  (close "X", pop-out, "...", fit to width/height), so no image files have
+  (close "X", pop-out, "...", fit to width/height, merge, add empty page,
+  grip, append and interleave), so no image files have
   to be shipped. The fit icons sit next to the zoom control's text buttons
   and therefore use `text.primary` as their normal color.
 

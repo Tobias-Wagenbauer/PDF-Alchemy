@@ -1,10 +1,11 @@
 """Main application window: menu bar, document tabs, and the sidebar.
 
-Each open PDF gets its own tab (see ``ui/tabs/``); the sidebar always
-reflects the current tab. The File menu saves the current tab's document
-(Save / Save As / Save a Copy), and closing a tab or the window asks what to
-do with unsaved changes. Toolbar, thumbnail panel, and editing actions
-(rotate/merge/split/sign) will be added once this baseline is reviewed.
+Each open PDF gets its own tab (see ``ui/tabs/``), and so does each merge in
+progress (see ``ui/merge/``); the sidebar always reflects the current tab.
+The File menu saves the current tab's document (Save / Save As / Save a
+Copy), and closing a tab or the window asks what to do with unsaved changes.
+Toolbar, thumbnail panel, and more editing actions (rotate/split/sign) will
+be added later.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from pypdf.errors import PyPdfError
 from PySide6.QtCore import QByteArray, QCoreApplication, QSettings, Qt
 from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
 from PySide6.QtPdf import QPdfDocument
@@ -22,9 +24,11 @@ from pdfalchemy.services.file_service import (
     prompt_open_pdf_paths,
     prompt_save_pdf_path,
 )
+from pdfalchemy.ui.merge import MergeView
 from pdfalchemy.ui.sidebar import DEFAULT_WIDTH as SIDEBAR_DEFAULT_WIDTH
 from pdfalchemy.ui.sidebar import SidebarPanel
 from pdfalchemy.ui.tabs import DocumentTabWidget
+from pdfalchemy.ui.tabs.document_tabs import TabContent
 from pdfalchemy.ui.viewer import PdfViewerWidget
 
 _DEFAULT_TITLE = "PDF Alchemy"
@@ -56,16 +60,25 @@ class MainWindow(QMainWindow):
 
         self._tabs = DocumentTabWidget(self)
         self._sidebar = SidebarPanel(self)
-        self._tabs.current_viewer_changed.connect(self._on_current_viewer_changed)
+        self._tabs.current_content_changed.connect(self._on_current_content_changed)
         self._tabs.page_position_changed.connect(self._update_sidebar)
         self._tabs.open_requested.connect(self._handle_open)
         self._tabs.close_requested.connect(self._close_tabs)
+        self._tabs.merge_requested.connect(self._open_merge)
+        self._tabs.merge_arrangement_changed.connect(self._update_merge_documents)
         self._tabs.current_document_state_changed.connect(self._update_document_state)
         self._tabs.search_results_changed.connect(self._sidebar.update_search_results)
         self._sidebar.page_jump_requested.connect(self._jump_to_page)
         self._sidebar.search_query_changed.connect(self._set_search_query)
         self._sidebar.search_next_requested.connect(self._search_next)
         self._sidebar.search_prev_requested.connect(self._search_prev)
+        self._sidebar.merge_documents_rearranged.connect(self._set_merge_rows)
+        self._sidebar.merge_document_visibility_changed.connect(
+            self._set_merge_document_visible
+        )
+        self._sidebar.merge_append_requested.connect(self._append_merge_sources)
+        self._sidebar.merge_interleave_requested.connect(self._interleave_merge_sources)
+        self._sidebar.merge_save_requested.connect(self._handle_save)
 
         splitter = QSplitter(Qt.Orientation.Horizontal, self)
         splitter.addWidget(self._tabs)
@@ -98,7 +111,7 @@ class MainWindow(QMainWindow):
             self.restoreGeometry(geometry)
 
     def closeEvent(self, event: QCloseEvent) -> None:
-        if not self._resolve_unsaved_changes(self._tabs.viewers()):
+        if not self._resolve_unsaved_changes(self._tabs.contents()):
             event.ignore()
             return
         if (settings := self._settings()) is not None:
@@ -182,65 +195,85 @@ class MainWindow(QMainWindow):
             self._close_tabs([index])
 
     def _close_tabs(self, indices: list[int]) -> None:
-        viewers = [self._tabs.viewer_at(index) for index in indices]
-        if self._resolve_unsaved_changes([v for v in viewers if v is not None]):
+        contents = [self._tabs.content_at(index) for index in indices]
+        if self._resolve_unsaved_changes([c for c in contents if c is not None]):
             self._tabs.close_tabs(indices)
+
+    def _open_merge(self, indices: list[int]) -> None:
+        try:
+            self._tabs.open_merge(indices)
+        except (ValueError, PyPdfError) as error:
+            QMessageBox.warning(
+                self,
+                "Could not merge",
+                f"The documents can't be merged.\n\nReason: {error}",
+            )
 
     # -- Saving ----------------------------------------------------------------
 
     def _handle_save(self) -> None:
-        if (viewer := self._tabs.current_viewer()) is not None:
-            self._save(viewer)
+        if (content := self._tabs.current_content()) is not None:
+            self._save(content)
 
     def _handle_save_as(self) -> None:
-        if (viewer := self._tabs.current_viewer()) is not None:
-            self._save_as(viewer)
+        if (content := self._tabs.current_content()) is not None:
+            self._save_as(content)
 
     def _handle_save_copy(self) -> None:
-        viewer = self._tabs.current_viewer()
-        if viewer is None:
+        content = self._tabs.current_content()
+        if content is None or not content.can_save:
             return
         file_path = prompt_save_pdf_path(
-            self, "Save a Copy", copy_path_suggestion(viewer.file_path)
+            self,
+            "Save a Copy",
+            (
+                copy_path_suggestion(content.file_path)
+                if content.file_path
+                else content.suggested_path
+            ),
         )
         if not file_path:
             return
-        if viewer.file_path and _same_file(file_path, viewer.file_path):
+        if content.file_path and _same_file(file_path, content.file_path):
             # A copy over the document's own file is simply a save.
-            self._save(viewer)
+            self._save(content)
             return
-        if self._is_open_in_other_tab(file_path, viewer):
+        if self._is_open_in_other_tab(file_path, content):
             return
         try:
-            viewer.save_copy(file_path)
+            content.save_copy(file_path)
         except OSError as error:
             self._show_save_error(file_path, error)
 
-    def _save(self, viewer: PdfViewerWidget) -> bool:
-        """Save ``viewer``'s document to its file; ``False`` if not saved."""
-        if viewer.file_path is None:
-            return self._save_as(viewer)
-        return self._write(viewer, viewer.file_path)
-
-    def _save_as(self, viewer: PdfViewerWidget) -> bool:
-        """Ask for a path and save ``viewer``'s document there; ``False`` if not saved."""
-        file_path = prompt_save_pdf_path(self, "Save As", viewer.file_path or "")
-        if not file_path or self._is_open_in_other_tab(file_path, viewer):
+    def _save(self, content: TabContent) -> bool:
+        """Save ``content``'s document to its file; ``False`` if not saved."""
+        if not content.can_save:
             return False
-        return self._write(viewer, file_path)
+        if content.file_path is None:
+            return self._save_as(content)
+        return self._write(content, content.file_path)
 
-    def _write(self, viewer: PdfViewerWidget, file_path: str) -> bool:
+    def _save_as(self, content: TabContent) -> bool:
+        """Ask for a path and save ``content``'s document there; ``False`` if not saved."""
+        if not content.can_save:
+            return False
+        file_path = prompt_save_pdf_path(self, "Save As", content.suggested_path)
+        if not file_path or self._is_open_in_other_tab(file_path, content):
+            return False
+        return self._write(content, file_path)
+
+    def _write(self, content: TabContent, file_path: str) -> bool:
         try:
-            viewer.save(file_path)
+            content.save(file_path)
         except OSError as error:
             self._show_save_error(file_path, error)
             return False
         return True
 
-    def _is_open_in_other_tab(self, file_path: str, viewer: PdfViewerWidget) -> bool:
+    def _is_open_in_other_tab(self, file_path: str, content: TabContent) -> bool:
         """Refuse (with a message) to overwrite a file shown in another tab."""
         index = self._tabs.index_of_path(file_path)
-        if index < 0 or self._tabs.viewer_at(index) is viewer:
+        if index < 0 or self._tabs.content_at(index) is content:
             return False
         QMessageBox.warning(
             self,
@@ -259,31 +292,33 @@ class MainWindow(QMainWindow):
 
     # -- Unsaved changes ------------------------------------------------------
 
-    def _resolve_unsaved_changes(self, viewers: list[PdfViewerWidget]) -> bool:
+    def _resolve_unsaved_changes(self, contents: list[TabContent]) -> bool:
         """Ask to save each modified document; ``False`` if closing should stop.
 
         Stops at the first Cancel, or when a save fails or is cancelled.
         """
-        for viewer in viewers:
-            if not viewer.is_modified:
+        for content in contents:
+            if not content.is_modified:
                 continue
-            if viewer is not self._tabs.current_viewer():
-                self._tabs.set_current_viewer(viewer)
-            answer = self._ask_save_changes(viewer)
+            if content is not self._tabs.current_content():
+                self._tabs.set_current_content(content)
+            answer = self._ask_save_changes(content)
             if answer == QMessageBox.StandardButton.Save:
-                if not self._save(viewer):
+                if not self._save(content):
                     return False
             elif answer != QMessageBox.StandardButton.Discard:
                 return False
         return True
 
-    def _ask_save_changes(self, viewer: PdfViewerWidget) -> QMessageBox.StandardButton:
-        """Save / Don't Save / Cancel prompt for a document with unsaved changes."""
-        name = Path(viewer.file_path).name if viewer.file_path else "Untitled"
+    def _ask_save_changes(self, content: TabContent) -> QMessageBox.StandardButton:
+        """Save / Don't Save / Cancel prompt for a document with unsaved changes.
+
+        Save is disabled if there is nothing to save (an empty merge).
+        """
         box = QMessageBox(
             QMessageBox.Icon.Warning,
             "Unsaved changes",
-            f'Do you want to save the changes to "{name}"?',
+            f'Do you want to save the changes to "{content.title}"?',
             QMessageBox.StandardButton.Save
             | QMessageBox.StandardButton.Discard
             | QMessageBox.StandardButton.Cancel,
@@ -291,35 +326,47 @@ class MainWindow(QMainWindow):
         )
         box.setInformativeText("Your changes will be lost if you don't save them.")
         box.button(QMessageBox.StandardButton.Discard).setText("Don't Save")
-        box.setDefaultButton(QMessageBox.StandardButton.Save)
+        if content.can_save:
+            box.setDefaultButton(QMessageBox.StandardButton.Save)
+        else:
+            box.button(QMessageBox.StandardButton.Save).setEnabled(False)
+            box.setDefaultButton(QMessageBox.StandardButton.Cancel)
         box.setEscapeButton(QMessageBox.StandardButton.Cancel)
         return QMessageBox.StandardButton(box.exec())
 
     # -- Current document ------------------------------------------------------
 
-    def _on_current_viewer_changed(self, viewer: PdfViewerWidget | None) -> None:
+    def _on_current_content_changed(self, content: TabContent | None) -> None:
+        self._sidebar.show_merge_sections(isinstance(content, MergeView))
+        if isinstance(content, MergeView):
+            self._sidebar.reset_quick_merge(content.source_names())
+        self._update_merge_documents()
         # Restored before the tab's search results arrive, which the result
         # label's "No matches" text depends on.
-        self._sidebar.set_search_text(viewer.search_query if viewer else "")
+        self._sidebar.set_search_text(
+            content.search_query if isinstance(content, PdfViewerWidget) else ""
+        )
         self._update_document_state()
 
     def _update_document_state(self) -> None:
         """Update the window title and File/Edit actions for the current tab."""
-        viewer = self._tabs.current_viewer()
-        if viewer is None:
+        content = self._tabs.current_content()
+        if content is None:
             self.setWindowTitle(_DEFAULT_TITLE)
         else:
-            marker = "*" if viewer.is_modified else ""
+            marker = "*" if content.is_modified else ""
             self.setWindowTitle(
-                f"{_DEFAULT_TITLE} — {marker}{viewer.file_path or 'Untitled'}"
+                f"{_DEFAULT_TITLE} — {marker}{content.file_path or content.title}"
             )
-        document_open = viewer is not None
-        self.close_action.setEnabled(document_open)
-        self.find_action.setEnabled(document_open)
-        self.save_as_action.setEnabled(document_open)
-        self.save_copy_action.setEnabled(document_open)
+        can_save = content is not None and content.can_save
+        if isinstance(content, MergeView):
+            self._sidebar.set_merged_has_pages(can_save)
+        self.close_action.setEnabled(content is not None)
+        self.find_action.setEnabled(isinstance(content, PdfViewerWidget))
+        self.save_as_action.setEnabled(can_save)
+        self.save_copy_action.setEnabled(can_save)
         self.save_action.setEnabled(
-            document_open and (viewer.is_modified or viewer.file_path is None)
+            can_save and (content.is_modified or content.file_path is None)
         )
 
     def _update_sidebar(self, current_page: int, page_count: int) -> None:
@@ -343,3 +390,37 @@ class MainWindow(QMainWindow):
     def _search_prev(self) -> None:
         if (viewer := self._tabs.current_viewer()) is not None:
             viewer.search_prev()
+
+    # -- Current merge -----------------------------------------------------------
+
+    def _current_merge(self) -> MergeView | None:
+        content = self._tabs.current_content()
+        return content if isinstance(content, MergeView) else None
+
+    def _update_merge_documents(self) -> None:
+        if (view := self._current_merge()) is None:
+            return
+        arrangement = view.arrangement
+        names = view.source_names()
+        self._sidebar.set_merge_documents(
+            names,
+            arrangement.rows(),
+            [arrangement.is_visible(source) for source in range(len(names))],
+            arrangement.capacity,
+        )
+
+    def _set_merge_rows(self, rows: list[int | None]) -> None:
+        if (view := self._current_merge()) is not None:
+            view.set_source_rows(rows)
+
+    def _set_merge_document_visible(self, source: int, visible: bool) -> None:
+        if (view := self._current_merge()) is not None:
+            view.set_source_visible(source, visible)
+
+    def _append_merge_sources(self, sources: list[int]) -> None:
+        if (view := self._current_merge()) is not None:
+            view.append_sources(sources)
+
+    def _interleave_merge_sources(self, sources: list[int]) -> None:
+        if (view := self._current_merge()) is not None:
+            view.interleave_sources(sources)

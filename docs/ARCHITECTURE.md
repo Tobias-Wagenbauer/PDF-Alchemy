@@ -51,6 +51,12 @@ UI library**. This is the layer unit tests target directly.
   shown.
 - `operations.py` — page-level operations: rotate, merge/combine, split,
   remove, reorder pages.
+- `merge.py` — `MergeModel`: page-by-page merging. Holds snapshots of the
+  source documents (`MergeSource`: name, bytes, displayed page sizes) and
+  the ordered entries of the merged document (`SourcePage` or `BlankPage`).
+  Each change (insert, move, add blank, remove) is one method call, so
+  undo/redo can later be a history of these calls; `build()` writes the
+  result with `pypdf`. Up to `MAX_MERGE_SOURCES` (10) documents.
 - `signing.py` — visual signature stamping (`reportlab` overlay merged onto a
   page) and cryptographic PAdES signing (`pyHanko`).
 - `export.py` — render pages to images, extract text.
@@ -81,13 +87,42 @@ All PySide6-specific code lives here. Widgets call into `services/` and
   before tabs or the window close.
 - `tabs/` — document tabs package:
   - `document_tabs.py` — `DocumentTabWidget`: the tab bar plus a stack with
-    one `PdfViewerWidget` per open document (or the empty-state card). Only
-    the current viewer's signals are forwarded, and switching tabs re-emits
-    the new viewer's page position and search results.
+    one tab content per tab (or the empty-state card). A tab content is a
+    `PdfViewerWidget` or a `MergeView`; both offer `title`, `file_path`,
+    `is_modified`, `can_save`, `suggested_path`, `save()`, `save_copy()` and
+    `document_state_changed`, which is all `MainWindow` needs for saving and
+    closing. Only the current viewer's signals are forwarded, and switching
+    tabs re-emits the new viewer's page position and search results.
+    `open_merge()` opens a merge tab for the documents of some tabs; once
+    the merge is saved, its tab is replaced by a viewer of the saved file.
   - `tab_bar.py` — `DocumentTabBar` (a `QTabBar`): per-tab close button
     (left of the name), "..." and pop-out (placeholder) buttons (right), Ctrl/Shift multi-selection
     (tracked per tab, so it survives reordering) and the context menu.
-  - `tab_menu.py` — `TabContextMenu`, headed by the target tab name(s).
+    Tabs not showing a document (merge tabs) have no "..." button or menu.
+  - `tab_menu.py` — `TabContextMenu`, headed by the target tab name(s), with
+    "Merge with..." (a checklist of the other documents) for one tab or
+    "Merge all files" for several, and Close.
+- `merge/` — the merge tab package:
+  - `merge_view.py` — `MergeView`: one column per source document around
+    the merged document's column, sized so about 2.5 source pages fit a
+    column. The merged document always gets the width its larger pages
+    need (`CENTER_MARGINS` plus a portrait page); only as many source
+    columns as fit next to it are shown, never scaled down. Each source
+    column's header has a "..." menu to append its remaining pages to the
+    top or bottom. Every edit goes through `core.merge.MergeModel` and the
+    widgets are then synced to it (reusing page widgets).
+  - `arrangement.py` — `SourceArrangement` (no Qt): the left-to-right order
+    of the source columns, which side of the merged document each is on,
+    which are shown, and how many fit (hiding the outermost when fewer fit,
+    and initially showing the first sources split evenly left and right).
+    Edited from the sidebar's Documents section via `MainWindow`.
+  - `page_widgets.py` — page images (drag sources), source page slots (or
+    the short outline of a used page), merged pages with their remove
+    button, and drop zones (a drop area and an "Add empty" button, 4:1).
+  - `page_renderer.py` — renders source pages from the snapshots via
+    `QPdfDocument`, with a small cache.
+  - `drag.py` — `PageDrag`, the drag-and-drop payload (a source page or a
+    merged page, tagged with the view it belongs to).
 - `viewer/` — the PDF page viewer package:
   - `viewer_widget.py` — `PdfViewerWidget`, a thin coordinator built on
     `QPdfView` / `QPdfDocument`. Renders its `core.document.PdfDocument`
@@ -110,7 +145,13 @@ All PySide6-specific code lives here. Widgets call into `services/` and
   self-contained sections: `page_nav_section.py` (current/total page with
   previous/next buttons; the current-page field is editable; both emit
   `page_jump_requested`) and
-  `search_section.py` (find field, "x of y", previous/next). New sidebar
+  `search_section.py` (find field, "x of y", previous/next). For a merge
+  tab, these are swapped for `merge_sections.py` (Documents: the source
+  documents in left-to-right order around a "Merged document" row, dragged
+  to rearrange and checked to show; Quick merge: Append and Interleave,
+  which share a panel with a reorderable checklist of the documents and an
+  "Append now" / "Interleave now" button;
+  Detailed merge: empty for now). New sidebar
   content such as page thumbnails is added as another section here without
   growing `SidebarPanel`.
 - `thumbnail_panel.py` — (planned) page thumbnail list for navigation,

@@ -4,9 +4,11 @@ On top of ``QTabBar`` (which provides reordering by drag, scroll buttons and
 label eliding) this adds:
 
 * per-tab close button (left of the name), "..." and "open in new window"
-  (placeholder) buttons (right of the name),
+  (placeholder) buttons (right of the name); tabs that don't show a
+  document (e.g. a merge in progress) have no "..." button or menu,
 * multi-selection: Ctrl+click toggles a tab, Shift+click selects a range,
-* a context menu (right-click or the "..." button) acting on the selection.
+* a context menu (right-click or the "..." button) acting on the selection,
+  with Close and the merge entries ("Merge with..." / "Merge all files").
 
 The current tab is always part of the selection. Tabs are tracked by their
 button widget rather than by index, so the selection survives reordering,
@@ -53,6 +55,9 @@ class _TabButtons(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("tabButtons")
+        #: Whether the tab shows a document (with the "..." menu), rather
+        #: than e.g. a merge in progress.
+        self.is_document = True
 
         self.menu_button = self._create_button(
             self, "tabMenuButton", more_icon(), "More actions"
@@ -94,6 +99,10 @@ class DocumentTabBar(QTabBar):
     #: Emitted with the (ascending) indices of the tabs the user wants to
     #: close, via a tab's close button or the context menu.
     close_requested = Signal(list)
+
+    #: Emitted with the indices of the document tabs to merge, in the order
+    #: their documents should appear in the merge view.
+    merge_requested = Signal(list)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -151,25 +160,66 @@ class DocumentTabBar(QTabBar):
             self._select([index], anchor=index)
         self.update()
 
+    # -- Document tabs -------------------------------------------------------
+
+    def is_document_tab(self, index: int) -> bool:
+        """Whether tab ``index`` shows a document (and has the "..." menu)."""
+        buttons = self._buttons_at(index)
+        return isinstance(buttons, _TabButtons) and buttons.is_document
+
+    def set_document_tab(self, index: int, is_document: bool) -> None:
+        """Mark tab ``index`` as a document tab (with "..." menu) or not."""
+        buttons = self._buttons_at(index)
+        if not isinstance(buttons, _TabButtons):
+            return
+        buttons.is_document = is_document
+        buttons.menu_button.setVisible(is_document)
+        buttons.adjustSize()
+        # Re-setting the text makes the bar lay out the tab's new width.
+        self.setTabText(index, self.tabText(index))
+
     # -- Context menu ------------------------------------------------------
 
-    def context_menu_for(self, index: int) -> TabContextMenu:
+    def context_menu_for(self, index: int) -> TabContextMenu | None:
         """Build the menu for a right-click / "..." click on tab ``index``.
 
         A tab outside the selection becomes the only selected (and current)
-        tab first; otherwise the menu applies to the whole selection.
+        tab first; otherwise the menu applies to the whole selection. Tabs
+        that don't show a document have no menu (``None``).
         """
         if index not in self.selected_indices():
             self.setCurrentIndex(index)
             self._select([index], anchor=index)
+        if not self.is_document_tab(index):
+            return None
         targets = list(self._selected)
         indices = self.selected_indices()
-        menu = TabContextMenu([self.tabText(i) for i in indices], self)
+        others = [
+            self._buttons_at(i)
+            for i in range(self.count())
+            if i != index and self.is_document_tab(i)
+        ]
+        menu = TabContextMenu(
+            [self.tabText(i) for i in indices],
+            self,
+            merge_candidates=[self.tabText(self._index_of(b)) for b in others],
+            selection_mergeable=all(self.is_document_tab(i) for i in indices),
+        )
         menu.close_requested.connect(lambda: self._request_close(targets))
+        menu.merge_with_requested.connect(
+            lambda positions: self._request_merge(
+                [targets[0], *(others[p] for p in positions)]
+            )
+        )
+        menu.merge_all_requested.connect(
+            lambda: self._request_merge(sorted(targets, key=self._index_of))
+        )
         return menu
 
     def _show_context_menu(self, index: int, global_pos: QPoint) -> None:
         menu = self.context_menu_for(index)
+        if menu is None:
+            return
         menu.exec(global_pos)
         menu.deleteLater()
 
@@ -177,6 +227,11 @@ class DocumentTabBar(QTabBar):
         indices = sorted(i for i in (self._index_of(b) for b in targets) if i >= 0)
         if indices:
             self.close_requested.emit(indices)
+
+    def _request_merge(self, targets: list[QWidget]) -> None:
+        indices = [i for i in (self._index_of(b) for b in targets) if i >= 0]
+        if len(indices) > 1:
+            self.merge_requested.emit(indices)
 
     def _on_menu_button_clicked(self, buttons: _TabButtons) -> None:
         index = self._index_of(buttons)
