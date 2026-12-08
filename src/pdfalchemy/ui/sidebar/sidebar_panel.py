@@ -87,6 +87,10 @@ class SidebarPanel(QWidget):
         """Focus and select the search field's text (e.g. on Ctrl+F)."""
         self._search.focus_field()
 
+    def set_search_text(self, text: str) -> None:
+        """Show ``text`` in the search field without emitting :attr:`search_query_changed`."""
+        self._search.set_text(text)
+
     def update_search_results(
         self, current_match: int, total_matches: int, searching: bool
     ) -> None:

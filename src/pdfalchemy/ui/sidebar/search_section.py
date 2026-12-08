@@ -48,6 +48,7 @@ class SearchSection(QWidget):
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._document_open = False
+        self._restoring_text = False
 
         heading_label = QLabel("Search", self)
         heading_label.setObjectName("sidebarHeading")
@@ -104,6 +105,17 @@ class SearchSection(QWidget):
             self._search_edit.setFocus()
             self._search_edit.selectAll()
 
+    def set_text(self, text: str) -> None:
+        """Show ``text`` in the search field without emitting :attr:`query_changed`.
+
+        Used to restore a document's own query, e.g. when switching tabs.
+        """
+        self._restoring_text = True
+        try:
+            self._search_edit.setText(text)
+        finally:
+            self._restoring_text = False
+
     def update_results(
         self, current_match: int, total_matches: int, searching: bool
     ) -> None:
@@ -122,5 +134,5 @@ class SearchSection(QWidget):
         self._next_button.setEnabled(total_matches > 0)
 
     def _handle_text_changed(self, text: str) -> None:
-        if self._document_open:
+        if self._document_open and not self._restoring_text:
             self.query_changed.emit(text)

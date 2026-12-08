@@ -12,8 +12,8 @@ highlight overlay each live in their own module of this package.
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Signal
-from PySide6.QtGui import QResizeEvent
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QKeyEvent, QResizeEvent
 from PySide6.QtPdf import QPdfDocument
 from PySide6.QtPdfWidgets import QPdfView
 from PySide6.QtWidgets import QVBoxLayout, QWidget
@@ -61,11 +61,17 @@ class PdfViewerWidget(QWidget):
         # page is reported instead of the one derived from the layout.
         self._jumping = False
         self._forced_page: int | None = None
+        self._file_path: str | None = None
+        # Kept so a tabbed UI can restore the sidebar when switching back.
+        self._search_query = ""
+        self._search_results: tuple[int, int, bool] = (0, 0, False)
 
         self._view = QPdfView(self)
         self._view.setDocument(self._document)
         self._view.setPageMode(QPdfView.PageMode.MultiPage)
         self._view.setZoomMode(QPdfView.ZoomMode.Custom)
+        # Focusing the viewer focuses the page view, which handles the keys.
+        self.setFocusProxy(self._view)
 
         self._zoom = ZoomController(self._view, self._document, self)
         self._search = SearchController(self._document, self)
@@ -82,6 +88,8 @@ class PdfViewerWidget(QWidget):
         self._zoom_control.zoom_in_requested.connect(self.zoom_in)
         self._zoom_control.zoom_out_requested.connect(self.zoom_out)
         self._zoom_control.reset_requested.connect(self.reset_zoom)
+        self._zoom_control.fit_width_requested.connect(self.fit_page_width)
+        self._zoom_control.fit_height_requested.connect(self.fit_page_height)
         self._zoom_control.set_zoom(self._zoom.zoom)
         self._zoom_control.hide()
         self._view.hide()
@@ -95,7 +103,7 @@ class PdfViewerWidget(QWidget):
         self._view.installEventFilter(self)
         self._view.viewport().installEventFilter(self)
         self._zoom.zoom_changed.connect(self._on_zoom_changed)
-        self._search.results_changed.connect(self.search_results_changed)
+        self._search.results_changed.connect(self._on_search_results_changed)
         self._search.match_activated.connect(self._on_match_activated)
         self._search.highlights_changed.connect(self._search_overlay.update)
         self._search.active_changed.connect(self._search_overlay.setVisible)
@@ -115,17 +123,25 @@ class PdfViewerWidget(QWidget):
         """The underlying ``QPdfDocument`` backing this viewer."""
         return self._document
 
+    @property
+    def file_path(self) -> str | None:
+        """Path of the successfully loaded PDF, or ``None`` if none is open."""
+        return self._file_path
+
     def load(self, file_path: str) -> QPdfDocument.Error:
         """Load a PDF file for viewing.
 
         Returns the resulting :class:`QPdfDocument.Error` (``None_`` on
         success) so the caller can report a failure to the user.
         """
-        return self._document.load(file_path)
+        error = self._document.load(file_path)
+        self._file_path = file_path if error == QPdfDocument.Error.None_ else None
+        return error
 
     def close_document(self) -> None:
         """Close the currently displayed document, clearing the view."""
         self._document.close()
+        self._file_path = None
         self._on_page_count_changed()
 
     # -- Navigation -------------------------------------------------------
@@ -142,6 +158,18 @@ class PdfViewerWidget(QWidget):
 
         page_index = max(0, min(page_number - 1, page_count - 1))
         self._jump_to(page_index, QPointF(0, 0))
+
+    def next_page(self) -> None:
+        """Jump to the start of the page after the current one (stops at the last)."""
+        current_page, page_count = self.page_position()
+        if current_page < page_count:
+            self.jump_to_page(current_page + 1)
+
+    def previous_page(self) -> None:
+        """Jump to the start of the page before the current one (stops at the first)."""
+        current_page, page_count = self.page_position()
+        if page_count > 0 and current_page > 1:
+            self.jump_to_page(current_page - 1)
 
     def _jump_to(self, page_index: int, location: QPointF) -> None:
         self._jumping = True
@@ -203,6 +231,45 @@ class PdfViewerWidget(QWidget):
         """Return to 100%."""
         self._zoom.reset_zoom()
 
+    def fit_page_width(self) -> None:
+        """Zoom so the current page fills the viewport width."""
+        if self._document.pageCount() > 0:
+            page_index = self.page_position()[0] - 1
+            self._zoom.fit_width(page_index)
+            self._center_page(page_index, vertical=False)
+
+    def fit_page_height(self) -> None:
+        """Zoom so the current page fits the viewport height, and scroll to it."""
+        if self._document.pageCount() > 0:
+            page_index = self.page_position()[0] - 1
+            self._zoom.fit_height(page_index)
+            self._center_page(page_index, vertical=True)
+
+    def _center_page(self, page_index: int, vertical: bool) -> None:
+        """Centre the page in the viewport horizontally (and vertically if asked).
+
+        Pages narrower than the widest one sit centred in a wider column, so
+        after fitting them the view must scroll sideways to show them.
+        """
+        page = self._document.pagePointSize(page_index)
+        x, y, width, height = self.page_layout().page_rect_to_content(
+            page_index, 0, 0, page.width(), page.height()
+        )
+        viewport = self._view.viewport()
+        self._jumping = True
+        try:
+            self._view.horizontalScrollBar().setValue(
+                round(x - (viewport.width() - width) / 2)
+            )
+            if vertical:
+                self._view.verticalScrollBar().setValue(
+                    round(y - (viewport.height() - height) / 2)
+                )
+        finally:
+            self._jumping = False
+        self._forced_page = page_index
+        self._emit_page_position()
+
     def _on_zoom_changed(self, factor: float) -> None:
         self._forced_page = None
         self._zoom_control.set_zoom(factor)
@@ -212,13 +279,31 @@ class PdfViewerWidget(QWidget):
 
     # -- Search -----------------------------------------------------------
 
+    @property
+    def search_query(self) -> str:
+        """The text last passed to :meth:`set_search_query` (empty once cleared)."""
+        return self._search_query
+
+    @property
+    def search_results(self) -> tuple[int, int, bool]:
+        """The latest ``search_results_changed`` arguments."""
+        return self._search_results
+
     def set_search_query(self, text: str) -> None:
         """Queue a debounced search for ``text`` (see :class:`SearchController`)."""
+        self._search_query = text
         self._search.set_query(text)
 
     def clear_search(self) -> None:
         """Stop/clear any search and remove its highlights immediately."""
+        self._search_query = ""
         self._search.clear()
+
+    def _on_search_results_changed(
+        self, current_match: int, total_matches: int, searching: bool
+    ) -> None:
+        self._search_results = (current_match, total_matches, searching)
+        self.search_results_changed.emit(current_match, total_matches, searching)
 
     def search_next(self) -> None:
         """Jump to the next match, wrapping around after the last one."""
@@ -257,11 +342,11 @@ class PdfViewerWidget(QWidget):
             self._page_layout.rebuild(sizes, params)
         return self._page_layout
 
-    def _emit_page_position(self, *_args: object) -> None:
+    def page_position(self) -> tuple[int, int]:
+        """The current 1-based page and the page count (``(1, 0)`` without a document)."""
         page_count = self._document.pageCount()
         if page_count <= 0:
-            self.page_position_changed.emit(1, 0)
-            return
+            return 1, 0
 
         if self._forced_page is not None:
             page_index = self._forced_page
@@ -270,7 +355,10 @@ class PdfViewerWidget(QWidget):
             page_index = self.page_layout().visible_page_index(
                 scroll_bar.value(), self._view.viewport().height(), scroll_bar.maximum()
             )
-        self.page_position_changed.emit(page_index + 1, page_count)
+        return page_index + 1, page_count
+
+    def _emit_page_position(self, *_args: object) -> None:
+        self.page_position_changed.emit(*self.page_position())
 
     # -- Qt event handlers & state changes --------------------------------
 
@@ -282,6 +370,19 @@ class PdfViewerWidget(QWidget):
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         if event.type() in (QEvent.Type.Resize, QEvent.Type.Move):
             self._position_search_overlay()
+        elif (
+            watched is self._view
+            and event.type() == QEvent.Type.KeyPress
+            and isinstance(event, QKeyEvent)
+            and event.modifiers() == Qt.KeyboardModifier.NoModifier
+            and event.key() in (Qt.Key.Key_Left, Qt.Key.Key_Right)
+        ):
+            # Left/Right change pages instead of scrolling sideways.
+            if event.key() == Qt.Key.Key_Right:
+                self.next_page()
+            else:
+                self.previous_page()
+            return True
         return super().eventFilter(watched, event)
 
     def _position_zoom_control(self, *_args: object) -> None:
@@ -303,9 +404,12 @@ class PdfViewerWidget(QWidget):
         # A new document was just loaded or the previous one closed — any
         # search results/highlights refer to content that's gone now.
         self.clear_search()
-        if status == QPdfDocument.Status.Ready:
-            self._zoom.fit_to_width()
         self._on_page_count_changed()
+        if status == QPdfDocument.Status.Ready:
+            # The page view was hidden until now; lay it out at its real size
+            # first, or the fit would use a stale viewport height.
+            self.layout().activate()
+            self._zoom.fit_to_page()
 
     def _on_page_count_changed(self, *_args: object) -> None:
         has_document = self._document.pageCount() > 0

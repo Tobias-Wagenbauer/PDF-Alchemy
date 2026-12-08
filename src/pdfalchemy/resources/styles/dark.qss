@@ -84,7 +84,7 @@ QLabel#sidebarHeading {
 QLineEdit#currentPageEdit {
     color: #7C3AED;
     background-color: #242428;
-    font-size: 20pt;
+    font-size: 13pt;
     font-weight: 600;
     border: 1px solid #302F36;
     border-radius: 4px;
@@ -136,6 +136,8 @@ QLabel#searchResultLabel {
     font-size: 9pt;
 }
 
+QPushButton#pagePrevButton,
+QPushButton#pageNextButton,
 QPushButton#searchPrevButton,
 QPushButton#searchNextButton {
     background-color: #242428;
@@ -146,17 +148,23 @@ QPushButton#searchNextButton {
     font-weight: 600;
 }
 
+QPushButton#pagePrevButton:hover,
+QPushButton#pageNextButton:hover,
 QPushButton#searchPrevButton:hover,
 QPushButton#searchNextButton:hover {
     background-color: #2D2D33;
 }
 
+QPushButton#pagePrevButton:pressed,
+QPushButton#pageNextButton:pressed,
 QPushButton#searchPrevButton:pressed,
 QPushButton#searchNextButton:pressed {
     background-color: rgba(124, 58, 237, 0.16);
     color: #7C3AED;
 }
 
+QPushButton#pagePrevButton:disabled,
+QPushButton#pageNextButton:disabled,
 QPushButton#searchPrevButton:disabled,
 QPushButton#searchNextButton:disabled {
     background-color: #1A1A1D;
@@ -308,6 +316,70 @@ QPushButton#zoomInButton {
 
 QPushButton#zoomValueButton {
     font-weight: 600;
+}
+
+/* ---------- Document tabs ---------- */
+
+QWidget#documentTabStrip {
+    background-color: #1A1A1D;
+    border-bottom: 1px solid #302F36;
+}
+
+QTabBar#documentTabBar {
+    background: transparent;
+}
+
+QTabBar#documentTabBar::tab {
+    background: transparent;
+    color: #A4A3AD;
+    border: none;
+    border-top: 2px solid transparent;
+    border-right: 1px solid #302F36;
+    padding: 6px 4px 6px 4px;
+}
+
+QTabBar#documentTabBar::tab:hover {
+    background-color: #242428;
+    color: #F2F1F5;
+}
+
+QTabBar#documentTabBar::tab:selected {
+    background-color: #121214;
+    color: #F2F1F5;
+    border-top: 2px solid #7C3AED;
+}
+
+QTabBar#documentTabBar QToolButton {
+    background-color: #1A1A1D;
+    border: none;
+}
+
+QTabBar#documentTabBar QToolButton#tabPopoutButton,
+QTabBar#documentTabBar QToolButton#tabMenuButton,
+QTabBar#documentTabBar QToolButton#tabCloseButton {
+    background: transparent;
+    border: none;
+    border-radius: 4px;
+    padding: 2px;
+}
+
+QTabBar#documentTabBar QToolButton#tabPopoutButton:hover,
+QTabBar#documentTabBar QToolButton#tabMenuButton:hover,
+QTabBar#documentTabBar QToolButton#tabCloseButton:hover {
+    background-color: #2D2D33;
+}
+
+QTabBar#documentTabBar QToolButton#tabPopoutButton:pressed,
+QTabBar#documentTabBar QToolButton#tabMenuButton:pressed,
+QTabBar#documentTabBar QToolButton#tabCloseButton:pressed {
+    background-color: rgba(124, 58, 237, 0.16);
+}
+
+QLabel#tabMenuHeader {
+    color: #A4A3AD;
+    font-size: 9pt;
+    font-weight: 600;
+    padding: 6px 12px 4px 12px;
 }
 
 /* ---------- Tooltips ---------- */

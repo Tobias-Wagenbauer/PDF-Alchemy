@@ -85,9 +85,10 @@ pip install -e .                  # install the pdfalchemy package itself
 python -m pdfalchemy               # launch the app
 ```
 
-This currently gets you a bare-minimum window: **File → Open** (native
-Windows file picker, filtered to `*.pdf`), a scrollable page view, and
-**File → Close**. See [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) for full
+This currently gets you a basic viewer: **File → Open** (native Windows file
+picker, filtered to `*.pdf`, several files at once), one tab per open PDF
+with a scrollable page view, and **File → Close**. See
+[`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) for full
 environment details and [`docs/FEATURES.md`](docs/FEATURES.md) for what's
 implemented vs. still planned.
 

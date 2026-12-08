@@ -72,7 +72,17 @@ All PySide6-specific code lives here. Widgets call into `services/` and
 `core/`, but `core/` and `services/` never import from `ui/`.
 
 - `main_window.py` — top-level window: menu bar, toolbar, docking panels.
-  Composes the viewer and sidebar panel side by side in a `QSplitter`.
+  Composes the document tabs and sidebar panel side by side in a
+  `QSplitter`; the sidebar always follows the current tab.
+- `tabs/` — document tabs package:
+  - `document_tabs.py` — `DocumentTabWidget`: the tab bar plus a stack with
+    one `PdfViewerWidget` per open document (or the empty-state card). Only
+    the current viewer's signals are forwarded, and switching tabs re-emits
+    the new viewer's page position and search results.
+  - `tab_bar.py` — `DocumentTabBar` (a `QTabBar`): per-tab close button
+    (left of the name), "..." and pop-out (placeholder) buttons (right), Ctrl/Shift multi-selection
+    (tracked per tab, so it survives reordering) and the context menu.
+  - `tab_menu.py` — `TabContextMenu`, headed by the target tab name(s).
 - `viewer/` — the PDF page viewer package:
   - `viewer_widget.py` — `PdfViewerWidget`, a thin coordinator built on
     `QPdfView` / `QPdfDocument`. Emits `page_position_changed(current_page,
@@ -82,16 +92,17 @@ All PySide6-specific code lives here. Widgets call into `services/` and
     at the current zoom/viewport. Shared by anything that maps page
     coordinates to the screen (current-page detection, search highlights,
     later signature placement). Unit tested without Qt.
-  - `zoom.py` — `ZoomController` (zoom state, Ctrl+wheel) and the floating
-    `ZoomControl` widget.
+  - `zoom.py` — `ZoomController` (zoom state, Ctrl+wheel, fitting a page to
+    the viewport) and the floating `ZoomControl` widget.
   - `search.py` — `SearchController` (debounced query, match navigation) over
     `QPdfSearchModel`; it emits signals and never scrolls or paints itself.
   - `overlays.py` — `SearchHighlightOverlay`; future page overlays (e.g.
     signature placement) belong here.
   - `empty_state.py` — the "no document" card.
 - `sidebar/` — right-hand panel package. `sidebar_panel.py` composes
-  self-contained sections: `page_nav_section.py` (current/total page; the
-  current-page field is editable and emits `page_jump_requested`) and
+  self-contained sections: `page_nav_section.py` (current/total page with
+  previous/next buttons; the current-page field is editable; both emit
+  `page_jump_requested`) and
   `search_section.py` (find field, "x of y", previous/next). New sidebar
   content such as page thumbnails is added as another section here without
   growing `SidebarPanel`.
@@ -104,6 +115,8 @@ All PySide6-specific code lives here. Widgets call into `services/` and
   which loads `resources/styles/dark.qss` and applies it to the whole
   application at startup. See [`docs/DESIGN.md`](DESIGN.md) for the full
   design system.
+- `icons.py` — small line icons (close, pop-out, "...") painted with
+  `QPainter` in the theme's text colors, so no image files need shipping.
 
 ## Data flow example: "Rotate selected pages"
 

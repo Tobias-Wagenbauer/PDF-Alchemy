@@ -25,7 +25,7 @@ class LayoutParams:
 
     dpi_x: float
     dpi_y: float
-    #: Total zoom applied on top of Qt's 1:1 rendering (user zoom x fit-to-width base).
+    #: Total zoom applied on top of Qt's 1:1 rendering (user zoom x fit-page base).
     scale: float
     margin_left: int
     margin_right: int

@@ -80,7 +80,7 @@ When a color needs to change, update both.
   | Heading | 13pt | Semibold (600) | Panel section titles (e.g. "Pages") |
   | Body | 10pt | Regular (400) | Menus, labels, default UI text |
   | Caption | 9pt | Regular (400) | Secondary/muted text |
-  | Display | 20pt | Semibold (600) | Large status numbers (e.g. current page) |
+  | Display | 20pt | Semibold (600) | Large status numbers (currently unused) |
 
 ## Spacing scale
 
@@ -124,23 +124,46 @@ Borders are always **1px**, using the `border` token above — no shadows.
 - **Splitter handle:** 1px `border`-colored hairline; highlights
   `accent.default` on hover.
 - **Page indicator (sidebar):** section heading "Pages" in `text.secondary`
-  caption style. The current page is an **editable field** (not plain
-  text) styled to always read as an input — `surface.2` background and a
-  `border`-colored outline are visible by default (not just on hover),
-  getting a lighter neutral border on hover and an `accent.default` border
-  on focus — shown large in `accent.default`, followed by "of N" in
-  `text.secondary`. Committing a value (Enter or focus loss) jumps the
-  viewer to the start of that page.
+  caption style, then one row `[←] [3] of N [→]`. The current page is an
+  **editable field** (not plain text) styled to always read as an input —
+  `surface.2` background and a `border`-colored outline are visible by
+  default (not just on hover), getting a lighter neutral border on hover and
+  an `accent.default` border on focus — shown at heading size (13pt,
+  semibold) in `accent.default`, followed by "of N" in `text.secondary`.
+  Committing a value (Enter or focus loss) jumps the viewer to the start of
+  that page. The ← / → buttons (styled like the search ↑ / ↓ buttons) step
+  one page and are disabled on the first / last page.
 - **Buttons (reserved for future toolbar/dialogs):** primary buttons use
   `accent.default` fill with `text.primary` label, `accent.hover` /
   `accent.pressed` on interaction; secondary buttons are outlined with
   `border` and transparent fill.
+- **Document tab bar:** a strip above the viewer, shown only while at least
+  one PDF is open, with `surface.1` background and a `border` bottom
+  divider. Tabs show the file name in `text.secondary`, elided to a max
+  width of 260px, with the full path as a tooltip. A 1px `border` separates
+  neighbouring tabs. Hover uses `surface.2`. The current tab uses
+  `surface.0`, so it joins the viewer below, plus `text.primary` text and a
+  2px `accent.default` top border. Other selected tabs (Ctrl/Shift+click)
+  get an `accent.muted` tint. Each tab starts with a 20x20 close button
+  (left of the name, away from the other buttons so it isn't clicked by
+  accident) and ends with two more: "..." (opens the tab menu) and pop-out
+  (placeholder). All are transparent, with `surface.3` on hover and
+  `accent.muted` when pressed.
+- **Tab menu:** a standard menu with a non-interactive header naming the
+  target tab (`text.secondary`, caption size, semibold), or
+  "name.pdf + N more" for a multi-selection, followed by a separator and
+  the actions with icons.
 
-## Iconography (reserved for future toolbar work)
+## Iconography
 
-- Outline/line-style icons (not filled), 20x20px at default toolbar size.
-- Single color, following `text.primary` normally and `accent.default`
-  when representing an active/selected tool.
+- Outline/line-style icons (not filled), designed on a 16x16px grid
+  (20x20px planned for toolbar icons).
+- Single color: `text.secondary` normally, `text.primary` on hover, and
+  `accent.default` when representing an active/selected tool.
+- Currently painted in code by [`ui/icons.py`](../src/pdfalchemy/ui/icons.py)
+  (close "X", pop-out, "...", fit to width/height), so no image files have
+  to be shipped. The fit icons sit next to the zoom control's text buttons
+  and therefore use `text.primary` as their normal color.
 
 ## Implementation
 

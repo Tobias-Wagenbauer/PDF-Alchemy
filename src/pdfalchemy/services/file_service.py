@@ -15,15 +15,16 @@ from PySide6.QtWidgets import QFileDialog, QWidget
 PDF_FILE_FILTER = "PDF Files (*.pdf);;All Files (*)"
 
 
-def prompt_open_pdf_path(parent: QWidget | None = None) -> str | None:
+def prompt_open_pdf_paths(parent: QWidget | None = None) -> list[str]:
     """Show the native file-open dialog, filtered to PDF files.
 
-    Returns the selected file path, or ``None`` if the user cancelled.
+    Several files can be selected at once. Returns the selected file paths,
+    or an empty list if the user cancelled.
     """
-    file_path, _selected_filter = QFileDialog.getOpenFileName(
+    file_paths, _selected_filter = QFileDialog.getOpenFileNames(
         parent,
         "Open PDF",
         "",
         PDF_FILE_FILTER,
     )
-    return file_path or None
+    return file_paths

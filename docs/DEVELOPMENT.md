@@ -105,10 +105,11 @@ conda activate pdf_alchemy
 python -m pdfalchemy
 ```
 
-This currently opens a bare-minimum main window with **File → Open**,
-**Close**, and **Exit**. Open prompts the native Windows file picker filtered
-to `*.pdf`; the selected file renders in a scrollable, fit-to-width page
-view; Close clears the view.
+This currently opens a main window with **File → Open**, **Close**, and
+**Exit**. Open prompts the native Windows file picker filtered to `*.pdf`
+(several files can be selected); each file opens in its own tab with a
+scrollable page view that starts with the whole first page visible; Close
+closes the current tab.
 
 ## Planned test workflow
 

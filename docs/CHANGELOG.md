@@ -8,6 +8,43 @@ once a first release is published.
 
 ## [Unreleased]
 
+### Added
+
+- Document tabs: several PDFs can be open at once, each in its own tab
+  (`ui/tabs/`). File → Open allows selecting several files, each opening in a
+  new tab; opening a file that is already open switches to its tab. Each tab
+  keeps its own viewer, so scroll position, zoom and search (including the
+  sidebar's search text) are restored when switching back.
+- Tabs can be reordered by dragging and switched with Ctrl+Tab /
+  Ctrl+Shift+Tab. Ctrl+click toggles a tab in the selection, Shift+click
+  selects a range.
+- Each tab has a close button (X) on its left, and a "..." button and a
+  placeholder "open in new window" button (tooltip only, not implemented
+  yet) on its right. The "..." button
+  and right-click open a menu headed by the file name ("name.pdf + N more"
+  for a multi-selection) with a Close action that closes all selected tabs.
+- Small painted line icons (`ui/icons.py`: close, pop-out, more, fit to
+  width/height).
+- "Fit page to width" and "Fit page to height" buttons in a second row of
+  the floating zoom control, with tooltips. Each fits the current page once,
+  scrolling sideways to it when pages of different widths share the view;
+  fit to height also scrolls the page fully into view.
+- Previous / next page: ← / → buttons around the sidebar's page field and
+  the Left/Right arrow keys while the page view has focus (they no longer
+  scroll sideways). Each step puts the page's start at the top of the view
+  and stops at the first/last page. The page view gets keyboard focus when
+  a document opens, and keeps it across tab switches.
+
+### Changed
+
+- A newly opened document now shows its whole first page (fit to page,
+  `ZoomController.fit_to_page`, formerly `fit_to_width`); this view is 100%.
+- The sidebar's page indicator is a single row (`[←] [3] of 12 [→]`) with a
+  smaller page field (13pt instead of 20pt).
+- File → Close closes the current tab. `PdfViewerWidget` now exposes
+  `file_path`, `page_position()`, `search_query` and `search_results` so a
+  tab's state can be restored. `services/file_service.prompt_open_pdf_path`
+  was replaced by `prompt_open_pdf_paths` (multi-select).
 ## [0.2.0] - 2026-10-16
 
 ### Added
