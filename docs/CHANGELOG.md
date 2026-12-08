@@ -10,6 +10,14 @@ once a first release is published.
 
 ### Added
 
+- Help menu: "Keyboard Shortcuts" (F1) opens a list of all shortcuts,
+  grouped by topic, with where each one works ("Available in": anywhere,
+  document tab, merge tab, search field, ...); it can stay open while using
+  the app. "About PDF Alchemy" shows the version, description, copyright,
+  MIT license, links to the website and bug reports, a note on AI-assisted
+  development, and the versions of Python, Qt, PySide6, pypdf and the OS,
+  which "Copy system info" copies for bug reports.
+
 - Printing: File → Print... (Ctrl+P) prints the current tab; the tab menu's
   "Print..." ("Print N documents..." for a multi-selection) prints the
   selected tabs. Each document gets its own native print dialog (page

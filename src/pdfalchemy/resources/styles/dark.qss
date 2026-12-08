@@ -567,6 +567,61 @@ QListWidget#quickMergeList::indicator:disabled {
     background-color: #1A1A1D;
 }
 
+/* ---------- Help dialogs (About, Keyboard Shortcuts) ---------- */
+
+QDialog#aboutDialog,
+QDialog#shortcutsDialog {
+    background-color: #1A1A1D;
+}
+
+QLabel#aboutAppName {
+    font-size: 20pt;
+    font-weight: 600;
+}
+
+QLabel#helpHeading {
+    font-size: 13pt;
+    font-weight: 600;
+}
+
+QLabel#helpCaption {
+    color: #A4A3AD;
+    font-size: 9pt;
+}
+
+QFrame#helpDivider {
+    border: none;
+    border-top: 1px solid #302F36;
+    max-height: 1px;
+}
+
+QPushButton#secondaryButton {
+    background-color: #2D2D33;
+}
+
+QPushButton#secondaryButton:hover {
+    background-color: #242428;
+}
+
+QTreeWidget#shortcutsTree {
+    background-color: #121214;
+    border: 1px solid #302F36;
+    border-radius: 4px;
+    outline: none;
+}
+
+QTreeWidget#shortcutsTree::item {
+    padding: 4px 8px;
+}
+
+QTreeWidget#shortcutsTree QHeaderView::section {
+    background-color: #1A1A1D;
+    color: #A4A3AD;
+    border: none;
+    border-bottom: 1px solid #302F36;
+    padding: 6px 8px;
+}
+
 /* ---------- Tooltips ---------- */
 
 QToolTip {

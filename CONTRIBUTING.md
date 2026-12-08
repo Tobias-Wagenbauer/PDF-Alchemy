@@ -45,7 +45,8 @@ Please use GitHub Issues and include:
 
 - What you expected to happen vs. what actually happened (for bugs)
 - Steps to reproduce, if applicable
-- Your OS/Python version
+- The app and system versions: Help → About PDF Alchemy → "Copy system
+  info" copies them to the clipboard
 
 ## Code of conduct
 

@@ -136,6 +136,14 @@ new `PDFAlchemy-Setup-<version>.exe` installer (PyInstaller + Inno Setup).
 - Keep `core/` and `services/` free of `PySide6` imports — see
   [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) for why.
 - Write unit tests alongside new `core/` modules (`tests/test_<module>.py`).
+- **Keep Help → Keyboard Shortcuts complete.** Every new keyboard shortcut
+  (or keyboard + mouse combination such as Ctrl+click) must be added to the
+  list in [`ui/help/shortcuts.py`](../src/pdfalchemy/ui/help/shortcuts.py)
+  in the same change that implements it, with the right "Available in"
+  context (e.g. `Context.MERGE` if it only works in the merge tab). Keys of
+  `QAction`s are read from the action itself (add a row via `action(...)`);
+  keys handled in widget event code (`keyPressEvent`, `eventFilter`, ...)
+  are written out by hand, so update that row too if the key changes.
 - Prefer small, focused commits/PRs per feature (e.g. "Add page rotation
   operation", not one giant PR per roadmap phase).
 

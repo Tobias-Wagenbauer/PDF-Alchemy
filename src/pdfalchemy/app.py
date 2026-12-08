@@ -9,6 +9,7 @@ from pathlib import Path
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
+from pdfalchemy import __version__
 from pdfalchemy.paths import APP_ICON_PATH
 from pdfalchemy.ui.main_window import MainWindow
 from pdfalchemy.ui.theme import apply_theme
@@ -41,6 +42,7 @@ def run() -> int:
     _set_windows_app_id()
     app = QApplication(sys.argv)
     app.setApplicationName("PDF Alchemy")
+    app.setApplicationVersion(__version__)
     app.setOrganizationName("PDFAlchemy")
     app.setWindowIcon(QIcon(str(APP_ICON_PATH)))
     apply_theme(app)

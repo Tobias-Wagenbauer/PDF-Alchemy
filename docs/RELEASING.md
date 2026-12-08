@@ -27,7 +27,8 @@ activated (`conda activate pdf_alchemy`).
    python -m pdfalchemy
    ```
 2. **Bump the version** (use the same number in both places, e.g. `0.2.0`):
-   - `version` in [`pyproject.toml`](../pyproject.toml)
+   - `__version__` in [`src/pdfalchemy/__init__.py`](../src/pdfalchemy/__init__.py)
+     (`pyproject.toml` and the About dialog read it from there)
    - `#define MyAppVersion` in [`installer/pdfalchemy.iss`](../installer/pdfalchemy.iss)
 
    Optionally note the changes in [`CHANGELOG.md`](CHANGELOG.md).

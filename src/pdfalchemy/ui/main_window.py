@@ -5,7 +5,8 @@ progress (see ``ui/merge/``); the sidebar always reflects the current tab.
 The File menu saves the current tab's document (Save / Save As / Save a
 Copy) and prints it (Print, Ctrl+P); the tab menu prints all selected tabs,
 one print dialog and job per document. Closing a tab or the window asks
-what to do with unsaved changes.
+what to do with unsaved changes. The Help menu lists the keyboard shortcuts
+(F1) and shows the About dialog (see ``ui/help/``).
 Toolbar, thumbnail panel, and more editing actions (rotate/split/sign) will
 be added later.
 """
@@ -33,6 +34,7 @@ from pdfalchemy.services.print_service import (
     create_printer,
     print_document,
 )
+from pdfalchemy.ui.help import AboutDialog, ShortcutsDialog, shortcut_sections
 from pdfalchemy.ui.merge import MergeView
 from pdfalchemy.ui.sidebar import DEFAULT_WIDTH as SIDEBAR_DEFAULT_WIDTH
 from pdfalchemy.ui.sidebar import SidebarPanel
@@ -70,6 +72,7 @@ class MainWindow(QMainWindow):
         # Created on first print (looking up the printers takes a moment)
         # and kept, so the chosen printer and settings carry over.
         self._printer: QPrinter | None = None
+        self._shortcuts_dialog: ShortcutsDialog | None = None
 
         self._tabs = DocumentTabWidget(self)
         self._sidebar = SidebarPanel(self)
@@ -197,6 +200,13 @@ class MainWindow(QMainWindow):
         self.addAction(self.next_tab_action)
         self.addAction(self.previous_tab_action)
 
+        self.shortcuts_action = QAction("&Keyboard Shortcuts", self)
+        self.shortcuts_action.setShortcuts(QKeySequence.StandardKey.HelpContents)
+        self.shortcuts_action.triggered.connect(self._show_shortcuts)
+
+        self.about_action = QAction("&About PDF Alchemy", self)
+        self.about_action.triggered.connect(self._show_about)
+
     def _create_menu(self) -> None:
         file_menu = self.menuBar().addMenu("&File")
         file_menu.addAction(self.open_action)
@@ -213,6 +223,22 @@ class MainWindow(QMainWindow):
 
         edit_menu = self.menuBar().addMenu("&Edit")
         edit_menu.addAction(self.find_action)
+
+        help_menu = self.menuBar().addMenu("&Help")
+        help_menu.addAction(self.shortcuts_action)
+        help_menu.addSeparator()
+        help_menu.addAction(self.about_action)
+
+    def _show_shortcuts(self) -> None:
+        # Modeless, so the list can stay open while trying the shortcuts.
+        if self._shortcuts_dialog is None:
+            self._shortcuts_dialog = ShortcutsDialog(shortcut_sections(self), self)
+        self._shortcuts_dialog.show()
+        self._shortcuts_dialog.raise_()
+        self._shortcuts_dialog.activateWindow()
+
+    def _show_about(self) -> None:
+        AboutDialog(self).exec()
 
     def _handle_open(self) -> None:
         file_paths = prompt_open_pdf_paths(self, self._last_directory())

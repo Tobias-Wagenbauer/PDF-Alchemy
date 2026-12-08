@@ -159,6 +159,12 @@ All PySide6-specific code lives here. Widgets call into `services/` and
   Detailed merge: empty for now). New sidebar
   content such as page thumbnails is added as another section here without
   growing `SidebarPanel`.
+- `help/` — Help menu dialogs: `shortcuts.py` (the shortcut list shown in
+  Help → Keyboard Shortcuts, grouped into sections, each shortcut with the
+  context it works in; keys of `MainWindow`'s actions are read from the
+  actions, keys handled in widget event code are written out, so new
+  shortcuts must be added here), `shortcuts_dialog.py` (the modeless table)
+  and `about_dialog.py` (version, links, license and system info).
 - `thumbnail_panel.py` — (planned) page thumbnail list for navigation,
   reordering, and multi-select (used for remove/rotate/split operations) —
   to be built as a section inside `sidebar/`.
