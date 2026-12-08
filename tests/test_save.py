@@ -8,6 +8,7 @@ from pathlib import Path
 
 import pytest
 from pypdf import PdfReader
+from PySide6.QtCore import QSettings
 from PySide6.QtWidgets import QMessageBox
 from reportlab.pdfgen import canvas
 
@@ -219,3 +220,57 @@ def test_cancel_keeps_the_window_open(window, pdf_paths):
 
     assert not window.close()
     assert window.isVisible()
+
+
+@pytest.fixture
+def settings_file(tmp_path, monkeypatch):
+    """Back ``MainWindow`` settings with an INI file shared by all windows."""
+    path = str(tmp_path / "settings.ini")
+    monkeypatch.setattr(
+        MainWindow,
+        "_settings",
+        lambda _self: QSettings(path, QSettings.Format.IniFormat),
+    )
+    return path
+
+
+def test_open_dialog_starts_in_the_folder_last_opened_from(
+    qtbot, monkeypatch, settings_file, pdf_paths, tmp_path
+):
+    started_in: list[str] = []
+
+    def prompt(_parent, directory):
+        started_in.append(directory)
+        return [pdf_paths[0]]
+
+    monkeypatch.setattr(main_window, "prompt_open_pdf_paths", prompt)
+    first = MainWindow()
+    qtbot.addWidget(first)
+    first._handle_open()
+    # A later window (i.e. the next app start) remembers the folder.
+    second = MainWindow()
+    qtbot.addWidget(second)
+    second._handle_open()
+
+    assert started_in == ["", str(tmp_path)]
+
+
+def test_save_dialog_puts_a_bare_suggestion_in_the_last_folder(
+    window, monkeypatch, settings_file, pdf_paths, tmp_path
+):
+    target_folder = tmp_path / "out"
+    target_folder.mkdir()
+    suggestions: list[str] = []
+
+    def prompt(_parent, _title, suggested_path):
+        suggestions.append(suggested_path)
+        return str(target_folder / "saved.pdf")
+
+    monkeypatch.setattr(main_window, "prompt_save_pdf_path", prompt)
+    window.open_path(pdf_paths[0])
+    viewer = window._tabs.current_viewer()
+    window._save_as(viewer)
+    monkeypatch.setattr(type(viewer), "suggested_path", property(lambda _v: ""))
+    window._save_as(viewer)
+
+    assert suggestions == [pdf_paths[0], str(target_folder)]

@@ -20,7 +20,9 @@ _APP_USER_MODEL_ID = "PDFAlchemy.PDFAlchemy"
 
 def _set_windows_app_id() -> None:
     if sys.platform == "win32":
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(_APP_USER_MODEL_ID)
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(
+            _APP_USER_MODEL_ID
+        )
 
 
 def _pdf_path_from_args(args: list[str]) -> str | None:

@@ -19,16 +19,19 @@ _PDF_FILTER = "PDF Files (*.pdf)"
 PDF_FILE_FILTER = f"{_PDF_FILTER};;All Files (*)"
 
 
-def prompt_open_pdf_paths(parent: QWidget | None = None) -> list[str]:
+def prompt_open_pdf_paths(
+    parent: QWidget | None = None, directory: str = ""
+) -> list[str]:
     """Show the native file-open dialog, filtered to PDF files.
 
-    Several files can be selected at once. Returns the selected file paths,
-    or an empty list if the user cancelled.
+    The dialog starts in ``directory`` (Qt's default when empty). Several
+    files can be selected at once. Returns the selected file paths, or an
+    empty list if the user cancelled.
     """
     file_paths, _selected_filter = QFileDialog.getOpenFileNames(
         parent,
         "Open PDF",
-        "",
+        directory,
         PDF_FILE_FILTER,
     )
     return file_paths
@@ -56,6 +59,13 @@ def with_pdf_suffix(file_path: str) -> str:
     if Path(file_path).suffix.lower() == ".pdf":
         return file_path
     return f"{file_path}.pdf"
+
+
+def in_directory(suggested_path: str, directory: str) -> str:
+    """``suggested_path`` placed in ``directory`` if it has no folder of its own."""
+    if not directory or Path(suggested_path).parent != Path("."):
+        return suggested_path
+    return str(Path(directory) / suggested_path)
 
 
 def copy_path_suggestion(file_path: str | None) -> str:

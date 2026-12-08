@@ -21,6 +21,7 @@ from PySide6.QtWidgets import QMainWindow, QMessageBox, QSplitter
 
 from pdfalchemy.services.file_service import (
     copy_path_suggestion,
+    in_directory,
     prompt_open_pdf_paths,
     prompt_save_pdf_path,
 )
@@ -33,6 +34,7 @@ from pdfalchemy.ui.viewer import PdfViewerWidget
 
 _DEFAULT_TITLE = "PDF Alchemy"
 _GEOMETRY_KEY = "mainWindow/geometry"
+_LAST_DIRECTORY_KEY = "fileDialogs/lastDirectory"
 
 
 def _same_file(first: str, second: str) -> bool:
@@ -110,6 +112,28 @@ class MainWindow(QMainWindow):
             # Qt keeps a restored window on a screen that still exists.
             self.restoreGeometry(geometry)
 
+    def _last_directory(self) -> str:
+        """Folder of the file last picked in a file dialog (``""`` if unknown or gone)."""
+        settings = self._settings()
+        if settings is None:
+            return ""
+        directory = settings.value(_LAST_DIRECTORY_KEY, "")
+        if isinstance(directory, str) and os.path.isdir(directory):
+            return directory
+        return ""
+
+    def _remember_directory(self, file_path: str) -> None:
+        if (settings := self._settings()) is not None:
+            settings.setValue(_LAST_DIRECTORY_KEY, str(Path(file_path).parent))
+
+    def _prompt_save_path(self, title: str, suggested_path: str) -> str:
+        file_path = prompt_save_pdf_path(
+            self, title, in_directory(suggested_path, self._last_directory())
+        )
+        if file_path:
+            self._remember_directory(file_path)
+        return file_path
+
     def closeEvent(self, event: QCloseEvent) -> None:
         if not self._resolve_unsaved_changes(self._tabs.contents()):
             event.ignore()
@@ -173,7 +197,10 @@ class MainWindow(QMainWindow):
         edit_menu.addAction(self.find_action)
 
     def _handle_open(self) -> None:
-        for file_path in prompt_open_pdf_paths(self):
+        file_paths = prompt_open_pdf_paths(self, self._last_directory())
+        if file_paths:
+            self._remember_directory(file_paths[0])
+        for file_path in file_paths:
             self.open_path(file_path)
 
     def open_path(self, file_path: str) -> None:
@@ -223,8 +250,7 @@ class MainWindow(QMainWindow):
         content = self._tabs.current_content()
         if content is None or not content.can_save:
             return
-        file_path = prompt_save_pdf_path(
-            self,
+        file_path = self._prompt_save_path(
             "Save a Copy",
             (
                 copy_path_suggestion(content.file_path)
@@ -257,7 +283,7 @@ class MainWindow(QMainWindow):
         """Ask for a path and save ``content``'s document there; ``False`` if not saved."""
         if not content.can_save:
             return False
-        file_path = prompt_save_pdf_path(self, "Save As", content.suggested_path)
+        file_path = self._prompt_save_path("Save As", content.suggested_path)
         if not file_path or self._is_open_in_other_tab(file_path, content):
             return False
         return self._write(content, file_path)

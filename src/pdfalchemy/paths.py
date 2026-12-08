@@ -6,7 +6,9 @@ import sys
 from pathlib import Path
 
 if getattr(sys, "frozen", False):
-    _PACKAGE_DIR = Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent)) / "pdfalchemy"
+    _PACKAGE_DIR = (
+        Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent)) / "pdfalchemy"
+    )
 else:
     _PACKAGE_DIR = Path(__file__).resolve().parent
 

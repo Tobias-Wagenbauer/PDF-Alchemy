@@ -10,6 +10,9 @@ once a first release is published.
 
 ### Added
 
+- File dialogs remember the folder last used (persisted in `QSettings`, so
+  also across restarts): File → Open starts there, and Save As / Save a Copy
+  use it when the suggested file name has no folder of its own.
 - Document tabs: several PDFs can be open at once, each in its own tab
   (`ui/tabs/`). File → Open allows selecting several files, each opening in a
   new tab; opening a file that is already open switches to its tab. Each tab
