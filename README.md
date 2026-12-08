@@ -8,8 +8,10 @@ A free, open-source Windows desktop application for viewing and editing PDF
 files — sign, rotate, merge, split, remove pages, print, and export, all from
 a single native app.
 
-> **Status:** 🚧 Early development. A bare-minimum viewer (open/view/close a
-> PDF) is working — see [Roadmap](#roadmap) below.
+> **Status:** Version 1.0.0. Viewing (tabs, zoom, search), saving, merging
+> and printing work; signing, rotating, splitting, removing pages and export
+> are still planned — see [Roadmap](#roadmap) below. Download the installer
+> from the [latest release](https://github.com/Tobias-Wagenbauer/PDF-Alchemy/releases/latest).
 
 > **Note on AI-assisted development:** This project was "vibe coded" — written
 > largely by an AI assistant, with me ([Tobias Wagenbauer](LICENSE)) directing

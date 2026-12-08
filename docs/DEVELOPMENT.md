@@ -149,8 +149,12 @@ new `PDFAlchemy-Setup-<version>.exe` installer (PyInstaller + Inno Setup).
 
 ## Branching & commits
 
-- `main` — always kept in a working state.
-- Feature branches: `feature/<short-description>` (e.g. `feature/rotate-pages`).
+- `main` — released versions only; each release fast-forwards `main` to the
+  tested `dev` commit and tags it `v<version>` (see
+  [RELEASING.md](RELEASING.md)).
+- `dev` — day-to-day development; kept working (tests pass).
+- Feature branches: `feature/<short-description>` (e.g. `feature/rotate-pages`),
+  branched from and merged back into `dev`.
 - Commit messages: short imperative summary line, with a brief body if the
   change needs explanation.
 

@@ -3,10 +3,13 @@
 All notable changes to this project will be documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
-and this project intends to follow [Semantic Versioning](https://semver.org/)
-once a first release is published.
+and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
+
+## [1.0.0] - 2026-12-08
+
+First stable release.
 
 ### Added
 
@@ -136,6 +139,7 @@ once a first release is published.
   `file_path`, `page_position()`, `search_query` and `search_results` so a
   tab's state can be restored. `services/file_service.prompt_open_pdf_path`
   was replaced by `prompt_open_pdf_paths` (multi-select).
+
 ## [0.2.0] - 2026-10-16
 
 ### Added

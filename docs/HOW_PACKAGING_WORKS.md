@@ -59,12 +59,15 @@ a broken app only gives you a broken installer, so check it first.
 
 The version number lives in two places that you keep in sync by hand:
 
-- `pyproject.toml` → `version = "0.2.0"`: the Python project's version.
-- `installer/pdfalchemy.iss` → `#define MyAppVersion "0.2.0"`: the version
+- `src/pdfalchemy/__init__.py` → `__version__ = "1.0.0"`: the app's version.
+  `pyproject.toml` reads it from there (`dynamic = ["version"]`), and the
+  About dialog shows it.
+- `installer/pdfalchemy.iss` → `#define MyAppVersion "1.0.0"`: the version
   Windows shows under *Settings → Apps*, and the number in the setup file name.
 
 Use [semantic versioning](https://semver.org): `MAJOR.MINOR.PATCH`. For
-example `0.1.0 → 0.1.1` for a bugfix, `0.2.0` for a new feature.
+example `1.0.0 → 1.0.1` for a bugfix, `1.1.0` for a new feature (details in
+[RELEASING.md](RELEASING.md#version-numbers)).
 
 Why does the version matter? Windows compares it to decide if an install is
 newer or older, and it makes it obvious which build a user has.
@@ -218,13 +221,13 @@ programs can't hijack defaults silently. The installer can only
 
 ## 5. What happens during an update
 
-1. You run the new `PDFAlchemy-Setup-0.2.0.exe`.
+1. You run the new `PDFAlchemy-Setup-1.1.0.exe`.
 2. Inno Setup finds the existing install via `AppId`, and offers to close the
    app if it's running.
 3. `[InstallDelete]` removes the old `_internal` folder.
 4. `[Files]` copies the new files in.
 5. Registry entries and shortcuts are rewritten (same values, so nothing breaks).
-6. The version in *Settings → Apps* becomes 0.2.0.
+6. The version in *Settings → Apps* becomes 1.1.0.
 
 ## 6. Glossary
 
