@@ -44,8 +44,11 @@ the codebase will follow as features are built.
 Contains all PDF manipulation logic, with **no imports from `PySide6` or any
 UI library**. This is the layer unit tests target directly.
 
-- `document.py` — wraps `pypdf` to open, read, and save PDF documents; the
-  in-memory representation the rest of the app works with.
+- `document.py` — `PdfDocument`: the PDF held in memory (its bytes, file
+  path and unsaved-changes flag). Edits run on a `pypdf` writer via
+  `apply()`; `save()` / `save_copy()` write atomically (temporary file, then
+  `os.replace`). The file isn't kept open, so it can be overwritten while
+  shown.
 - `operations.py` — page-level operations: rotate, merge/combine, split,
   remove, reorder pages.
 - `signing.py` — visual signature stamping (`reportlab` overlay merged onto a
@@ -73,7 +76,9 @@ All PySide6-specific code lives here. Widgets call into `services/` and
 
 - `main_window.py` — top-level window: menu bar, toolbar, docking panels.
   Composes the document tabs and sidebar panel side by side in a
-  `QSplitter`; the sidebar always follows the current tab.
+  `QSplitter`; the sidebar always follows the current tab. Owns the
+  Save / Save As / Save a Copy actions and asks about unsaved changes
+  before tabs or the window close.
 - `tabs/` — document tabs package:
   - `document_tabs.py` — `DocumentTabWidget`: the tab bar plus a stack with
     one `PdfViewerWidget` per open document (or the empty-state card). Only
@@ -85,7 +90,9 @@ All PySide6-specific code lives here. Widgets call into `services/` and
   - `tab_menu.py` — `TabContextMenu`, headed by the target tab name(s).
 - `viewer/` — the PDF page viewer package:
   - `viewer_widget.py` — `PdfViewerWidget`, a thin coordinator built on
-    `QPdfView` / `QPdfDocument`. Emits `page_position_changed(current_page,
+    `QPdfView` / `QPdfDocument`. Renders its `core.document.PdfDocument`
+    from memory and exposes `apply_edit()`, `save()` and `save_copy()`
+    (emitting `document_state_changed`). Emits `page_position_changed(current_page,
     page_count)` so other widgets (e.g. the sidebar) can react without
     reaching into Qt's PDF internals, and exposes `jump_to_page(page_number)`.
   - `page_layout.py` — `PageLayout`, a Qt-free model of where each page sits
@@ -122,10 +129,14 @@ All PySide6-specific code lives here. Widgets call into `services/` and
 
 1. User selects pages in `thumbnail_panel.py` and clicks **Rotate** in
    `main_window.py`.
-2. The UI layer calls `core.operations.rotate_pages(document, indices, angle)`.
-3. `operations.py` mutates the `pypdf`-backed document model in `core/`.
-4. The UI layer asks `viewer/viewer_widget.py` to re-render the affected pages.
-5. `file_service.py` is used when the user chooses **Save**.
+2. The UI layer calls `viewer.apply_edit(lambda writer: rotate_pages(writer, indices, angle))`.
+3. `PdfDocument.apply()` runs the `operations.py` function on a `pypdf`
+   writer cloned from the in-memory document and keeps the result (marking
+   the document modified).
+4. The viewer re-renders from the new bytes (keeping zoom and scroll), and
+   the tab shows `*` for unsaved changes.
+5. **Save** writes the bytes to disk (`file_service.py` provides the Save As
+   dialog).
 
 No Qt types cross into `core/` at any point in this flow — the operation
 could be unit tested by constructing a document in memory and asserting the

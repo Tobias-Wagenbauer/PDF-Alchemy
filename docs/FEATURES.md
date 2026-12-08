@@ -42,7 +42,7 @@ Status legend: 📋 Planned · 🔨 In progress · ✅ Done
 | Feature | Description | Implementation approach | Status |
 |---|---|---|---|
 | Print | Print the document via the native Windows print dialog | `QPrinter` + `QPrintDialog` | 📋 |
-| Save / Save As | Standard save workflow with file dialogs | `pypdf` writer + `QFileDialog` | 📋 |
+| Save / Save As | Save (Ctrl+S), Save As (Ctrl+Shift+S) and Save a Copy; `*` marks unsaved changes on the tab and window title; closing a modified tab or the window asks Save / Don't Save / Cancel | `core/document.py` `PdfDocument` holds the PDF in memory (the viewer renders it from a `QBuffer`, so the file isn't locked) and writes atomically (temp file + `os.replace`); dialogs via `QFileDialog` in `services/file_service.py`; wiring in `ui/main_window.py`. Saving rewrites the whole file, invalidating digital signatures | ✅ (autosave/recovery 📋) |
 | Recent files | Quick access to recently opened documents | Persisted list in `services/recent_files.py` | 📋 |
 | File associations | "Open with PDF Alchemy" from Windows Explorer | Registered during installer setup (Inno Setup); the app opens a PDF passed as a command-line argument | ✅ |
 | Drag & drop | Drop PDF files onto the app window to open them | Qt drag-and-drop event handling | 📋 |

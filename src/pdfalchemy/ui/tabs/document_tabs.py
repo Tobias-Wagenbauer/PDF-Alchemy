@@ -44,6 +44,15 @@ class DocumentTabWidget(QWidget):
     #: The current viewer's ``search_results_changed``.
     search_results_changed = Signal(int, int, bool)
 
+    #: The current viewer's ``document_state_changed`` (unsaved changes or
+    #: file path).
+    current_document_state_changed = Signal()
+
+    #: Emitted with the (ascending) indices of the tabs the user asked to
+    #: close. The tabs are not closed until :meth:`close_tabs` is called, so
+    #: the owner can ask about unsaved changes first.
+    close_requested = Signal(list)
+
     #: Emitted when the user clicks "Open PDF..." on the empty-state card.
     open_requested = Signal()
 
@@ -56,7 +65,7 @@ class DocumentTabWidget(QWidget):
 
         self._tab_bar = DocumentTabBar(self)
         self._tab_bar.currentChanged.connect(self._on_current_changed)
-        self._tab_bar.close_requested.connect(self.close_tabs)
+        self._tab_bar.close_requested.connect(self.close_requested)
 
         self._tab_strip = QWidget(self)
         self._tab_strip.setObjectName("documentTabStrip")
@@ -100,6 +109,27 @@ class DocumentTabWidget(QWidget):
     def current_viewer(self) -> PdfViewerWidget | None:
         """The viewer of the current tab, or ``None`` if no document is open."""
         return self.viewer_at(self._tab_bar.currentIndex())
+
+    def viewers(self) -> list[PdfViewerWidget]:
+        """The viewers of all tabs, in tab order."""
+        return [
+            viewer
+            for viewer in (self.viewer_at(i) for i in range(self._tab_bar.count()))
+            if viewer is not None
+        ]
+
+    def index_of_viewer(self, viewer: PdfViewerWidget) -> int:
+        """Index of the tab showing ``viewer``, or -1 if it has no tab."""
+        for index in range(self._tab_bar.count()):
+            if self.viewer_at(index) is viewer:
+                return index
+        return -1
+
+    def set_current_viewer(self, viewer: PdfViewerWidget) -> None:
+        """Make the tab showing ``viewer`` current (if it has one)."""
+        index = self.index_of_viewer(viewer)
+        if index >= 0:
+            self._tab_bar.setCurrentIndex(index)
 
     def index_of_path(self, file_path: str) -> int:
         """Index of the tab showing ``file_path``, or -1 if it isn't open."""
@@ -156,6 +186,9 @@ class DocumentTabWidget(QWidget):
             viewer.search_results_changed.connect(
                 partial(self._forward_search_results, viewer)
             )
+            viewer.document_state_changed.connect(
+                partial(self._on_document_state_changed, viewer)
+            )
         self._sync_current()
         if error == QPdfDocument.Error.None_:
             # Ready for keyboard page navigation right away.
@@ -163,7 +196,7 @@ class DocumentTabWidget(QWidget):
         return error
 
     def close_tabs(self, indices: list[int]) -> None:
-        """Close the tabs at ``indices`` (and their documents)."""
+        """Close the tabs at ``indices`` (and their documents), unsaved or not."""
         valid = {index for index in indices if 0 <= index < self._tab_bar.count()}
         if not valid:
             return
@@ -244,3 +277,19 @@ class DocumentTabWidget(QWidget):
     ) -> None:
         if viewer is self.current_viewer():
             self.search_results_changed.emit(current_match, total_matches, searching)
+
+    def _on_document_state_changed(self, viewer: PdfViewerWidget) -> None:
+        index = self.index_of_viewer(viewer)
+        if index < 0:
+            return
+        file_path = viewer.file_path
+        name = Path(file_path).name if file_path else "Untitled"
+        self._tab_bar.setTabText(index, tab_title(name, viewer.is_modified))
+        self._tab_bar.setTabToolTip(index, file_path or "")
+        if viewer is self.current_viewer():
+            self.current_document_state_changed.emit()
+
+
+def tab_title(name: str, modified: bool) -> str:
+    """``name``, prefixed with ``*`` when the document has unsaved changes."""
+    return f"*{name}" if modified else name

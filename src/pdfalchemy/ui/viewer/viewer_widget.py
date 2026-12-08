@@ -6,18 +6,36 @@ wrapping it in a Qt-free abstraction would add no value at this layer. See
 docs/ARCHITECTURE.md for the reasoning behind keeping `core/` Qt-free while
 still allowing `ui/` to use Qt's PDF module for viewing.
 
+The pages are rendered from the bytes of a :class:`core.document.PdfDocument`
+(the editable, savable model) rather than from the file, so the file isn't
+locked while it's open and edits show up without saving first.
+
 This widget is a thin coordinator: zoom, search, page geometry, and the
 highlight overlay each live in their own module of this package.
 """
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, Signal
+from collections.abc import Callable
+
+from pypdf import PdfWriter
+from PySide6.QtCore import (
+    QBuffer,
+    QByteArray,
+    QEvent,
+    QIODevice,
+    QObject,
+    QPointF,
+    QRectF,
+    Qt,
+    Signal,
+)
 from PySide6.QtGui import QKeyEvent, QResizeEvent
 from PySide6.QtPdf import QPdfDocument
 from PySide6.QtPdfWidgets import QPdfView
 from PySide6.QtWidgets import QVBoxLayout, QWidget
 
+from pdfalchemy.core.document import PdfDocument
 from pdfalchemy.ui.viewer.empty_state import EmptyStateView
 from pdfalchemy.ui.viewer.overlays import SearchHighlightOverlay
 from pdfalchemy.ui.viewer.page_layout import LayoutParams, PageLayout
@@ -46,6 +64,10 @@ class PdfViewerWidget(QWidget):
     #: ``searching`` (``True`` while more results may still arrive).
     search_results_changed = Signal(int, int, bool)
 
+    #: Emitted when :attr:`is_modified` or :attr:`file_path` changed (an
+    #: edit or a save).
+    document_state_changed = Signal()
+
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("pdfViewer")
@@ -61,7 +83,12 @@ class PdfViewerWidget(QWidget):
         # page is reported instead of the one derived from the layout.
         self._jumping = False
         self._forced_page: int | None = None
-        self._file_path: str | None = None
+        self._pdf: PdfDocument | None = None
+        # QPdfDocument reads from this buffer, which must outlive the load.
+        self._buffer: QBuffer | None = None
+        # Set while an edited document is re-rendered, so the view keeps its
+        # zoom instead of fitting the first page again.
+        self._reloading = False
         # Kept so a tabbed UI can restore the sidebar when switching back.
         self._search_query = ""
         self._search_results: tuple[int, int, bool] = (0, 0, False)
@@ -124,9 +151,19 @@ class PdfViewerWidget(QWidget):
         return self._document
 
     @property
+    def pdf(self) -> PdfDocument | None:
+        """The editable document shown, or ``None`` if none is open."""
+        return self._pdf
+
+    @property
     def file_path(self) -> str | None:
-        """Path of the successfully loaded PDF, or ``None`` if none is open."""
-        return self._file_path
+        """Path of the open document, or ``None`` if none is open (or never saved)."""
+        return self._pdf.file_path if self._pdf is not None else None
+
+    @property
+    def is_modified(self) -> bool:
+        """Whether the open document has unsaved edits."""
+        return self._pdf is not None and self._pdf.is_modified
 
     def load(self, file_path: str) -> QPdfDocument.Error:
         """Load a PDF file for viewing.
@@ -134,15 +171,92 @@ class PdfViewerWidget(QWidget):
         Returns the resulting :class:`QPdfDocument.Error` (``None_`` on
         success) so the caller can report a failure to the user.
         """
-        error = self._document.load(file_path)
-        self._file_path = file_path if error == QPdfDocument.Error.None_ else None
+        try:
+            pdf = PdfDocument.open(file_path)
+        except FileNotFoundError, IsADirectoryError:
+            return QPdfDocument.Error.FileNotFound
+        except OSError:
+            return QPdfDocument.Error.Unknown
+
+        self._show_data(pdf.data)
+        error = self._document.error()
+        self._pdf = pdf if error == QPdfDocument.Error.None_ else None
         return error
 
     def close_document(self) -> None:
         """Close the currently displayed document, clearing the view."""
         self._document.close()
-        self._file_path = None
+        self._pdf = None
+        self._buffer = None
         self._on_page_count_changed()
+
+    def apply_edit(self, edit: Callable[[PdfWriter], None]) -> None:
+        """Edit the document (see :meth:`PdfDocument.apply`) and show the result.
+
+        The zoom and scroll position are kept. Exceptions from ``edit``
+        propagate, leaving the document unchanged.
+        """
+        if self._pdf is None:
+            return
+        self._pdf.apply(edit)
+        self._reload()
+        self.document_state_changed.emit()
+
+    def save(self, file_path: str | None = None) -> None:
+        """Save the document to ``file_path`` (default: its own path).
+
+        Raises :class:`OSError` on failure; see :meth:`PdfDocument.save`.
+        """
+        if self._pdf is None:
+            return
+        self._pdf.save(file_path)
+        self.document_state_changed.emit()
+
+    def save_copy(self, file_path: str) -> None:
+        """Write the document to ``file_path``, keeping its own path and state.
+
+        Raises :class:`OSError` on failure.
+        """
+        if self._pdf is not None:
+            self._pdf.save_copy(file_path)
+
+    def _show_data(self, data: bytes) -> None:
+        buffer = QBuffer(self)
+        buffer.setData(QByteArray(data))
+        buffer.open(QIODevice.OpenModeFlag.ReadOnly)
+        # Loading from an in-memory buffer completes synchronously.
+        self._document.load(buffer)
+        if self._buffer is not None:
+            self._buffer.deleteLater()
+        self._buffer = buffer
+
+    def _reload(self) -> None:
+        """Re-render the edited document, keeping the zoom, scroll and search."""
+        if self._pdf is None:
+            return
+        h_bar = self._view.horizontalScrollBar()
+        v_bar = self._view.verticalScrollBar()
+        scroll = (h_bar.value(), v_bar.value())
+        forced_page = self._forced_page
+        query = self._search_query
+
+        self._reloading = True
+        try:
+            self._show_data(self._pdf.data)
+        finally:
+            self._reloading = False
+        self._view.setZoomFactor(self._zoom.total_scale)
+        self._jumping = True
+        try:
+            h_bar.setValue(scroll[0])
+            v_bar.setValue(scroll[1])
+        finally:
+            self._jumping = False
+        if forced_page is not None and forced_page < self._document.pageCount():
+            self._forced_page = forced_page
+        self._emit_page_position()
+        if query:
+            self.set_search_query(query)
 
     # -- Navigation -------------------------------------------------------
 
@@ -409,7 +523,8 @@ class PdfViewerWidget(QWidget):
             # The page view was hidden until now; lay it out at its real size
             # first, or the fit would use a stale viewport height.
             self.layout().activate()
-            self._zoom.fit_to_page()
+            if not self._reloading:
+                self._zoom.fit_to_page()
 
     def _on_page_count_changed(self, *_args: object) -> None:
         has_document = self._document.pageCount() > 0

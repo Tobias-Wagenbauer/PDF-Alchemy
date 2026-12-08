@@ -34,9 +34,26 @@ once a first release is published.
   scroll sideways). Each step puts the page's start at the top of the view
   and stops at the first/last page. The page view gets keyboard focus when
   a document opens, and keeps it across tab switches.
+- Saving: File → Save (Ctrl+S), Save As... (Ctrl+Shift+S) and Save a
+  Copy... (keeps the tab on the original file). A tab with unsaved changes
+  shows `*` before its name (also in the window title), and Save is only
+  enabled then. Closing such tabs or the window asks Save / Don't Save /
+  Cancel for each one. Saving writes a temporary file and replaces the
+  target, so a failed save (read-only file, file open in another program)
+  leaves the original intact and reports the reason; saving over a file
+  that is open in another tab is refused.
+- `core/document.py`: `PdfDocument`, the in-memory editable model (bytes,
+  file path, unsaved-changes flag). Edits go through `PdfDocument.apply()` /
+  `PdfViewerWidget.apply_edit()`, which re-renders the page view keeping
+  zoom, scroll position and search. Saving rewrites the whole file, so it
+  invalidates existing digital signatures.
 
 ### Changed
 
+- The viewer renders the document from memory instead of from the file, so
+  an open PDF is no longer locked on disk (Windows would refuse to overwrite
+  it). `DocumentTabWidget` now emits `close_requested` instead of closing
+  tabs itself, so `MainWindow` can ask about unsaved changes first.
 - A newly opened document now shows its whole first page (fit to page,
   `ZoomController.fit_to_page`, formerly `fit_to_width`); this view is 100%.
 - The sidebar's page indicator is a single row (`[←] [3] of 12 [→]`) with a

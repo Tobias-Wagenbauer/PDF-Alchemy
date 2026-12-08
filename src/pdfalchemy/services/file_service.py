@@ -8,11 +8,15 @@ isolated to the services layer instead of leaking into ui/ widgets.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtWidgets import QFileDialog, QWidget
 
-#: Filter string shown in the native file-open dialog, restricting selection
+_PDF_FILTER = "PDF Files (*.pdf)"
+
+#: Filter string shown in the native file dialogs, restricting selection
 #: to PDF files (with an "All files" fallback).
-PDF_FILE_FILTER = "PDF Files (*.pdf);;All Files (*)"
+PDF_FILE_FILTER = f"{_PDF_FILTER};;All Files (*)"
 
 
 def prompt_open_pdf_paths(parent: QWidget | None = None) -> list[str]:
@@ -28,3 +32,35 @@ def prompt_open_pdf_paths(parent: QWidget | None = None) -> list[str]:
         PDF_FILE_FILTER,
     )
     return file_paths
+
+
+def prompt_save_pdf_path(
+    parent: QWidget | None, title: str, suggested_path: str
+) -> str:
+    """Show the native file-save dialog, starting at ``suggested_path``.
+
+    The dialog itself asks before overwriting an existing file. With the PDF
+    filter selected, a missing ``.pdf`` extension is added. Returns the
+    chosen path, or ``""`` if the user cancelled.
+    """
+    file_path, selected_filter = QFileDialog.getSaveFileName(
+        parent, title, suggested_path, PDF_FILE_FILTER
+    )
+    if file_path and selected_filter == _PDF_FILTER:
+        file_path = with_pdf_suffix(file_path)
+    return file_path
+
+
+def with_pdf_suffix(file_path: str) -> str:
+    """``file_path`` with ``.pdf`` appended unless it already ends with it."""
+    if Path(file_path).suffix.lower() == ".pdf":
+        return file_path
+    return f"{file_path}.pdf"
+
+
+def copy_path_suggestion(file_path: str | None) -> str:
+    """Suggested path for "Save a Copy": ``name - Copy.pdf`` next to the original."""
+    if not file_path:
+        return "Copy.pdf"
+    path = Path(file_path)
+    return str(path.with_name(f"{path.stem} - Copy{path.suffix or '.pdf'}"))
