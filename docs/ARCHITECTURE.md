@@ -87,7 +87,9 @@ All PySide6-specific code lives here. Widgets call into `services/` and
   `QSplitter`; the sidebar always follows the current tab. Owns the
   Save / Save As / Save a Copy and Print actions (File menu: current tab
   only; the tab menu prints the selection, one dialog and job per
-  document) and asks about unsaved changes before tabs or the window close.
+  document), the Edit menu's "Merge with..." (the current document with
+  the other open documents) and asks about unsaved changes before tabs or
+  the window close.
 - `tabs/` — document tabs package:
   - `document_tabs.py` — `DocumentTabWidget`: the tab bar plus a stack with
     one tab content per tab (or the empty-state card). A tab content is a
@@ -106,7 +108,8 @@ All PySide6-specific code lives here. Widgets call into `services/` and
   - `tab_menu.py` — `TabContextMenu`, headed by the target tab name(s), with
     "Print..." ("Print N documents..." for several), "Merge with..." (a
     checklist of the other documents) for one tab or "Merge all files" for
-    several, and Close.
+    several, and Close. `MergeWithMenu` (the "Merge with..." checklist) is
+    also used by the Edit menu.
 - `merge/` — the merge tab package:
   - `merge_view.py` — `MergeView`: one column per source document around
     the merged document's column, sized so about 2.5 source pages fit a

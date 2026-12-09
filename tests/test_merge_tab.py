@@ -139,6 +139,29 @@ def test_merge_with_opens_a_merge_tab(window, pdf_paths):
     assert window.find_action.isEnabled()
 
 
+def test_edit_menu_merges_the_current_tab_with(window, pdf_paths):
+    menu = window.merge_with_menu
+    window._update_merge_with_menu()
+    assert not menu.isEnabled()
+
+    _open(window, pdf_paths)
+    bar = window._tabs.tab_bar
+    bar.setCurrentIndex(1)
+    edit_menu = window.menuBar().actions()[1].menu()
+    edit_menu.aboutToShow.emit()
+    assert menu.isEnabled()
+    assert [a.text() for a in menu.candidate_actions] == ["alpha.pdf", "gamma.pdf"]
+    menu.candidate_actions[1].setChecked(True)
+    menu.confirm_action.trigger()
+
+    view = window._tabs.current_content()
+    assert isinstance(view, MergeView)
+    assert [s.name for s in view.model.sources] == ["beta.pdf", "gamma.pdf"]
+    # Nothing to merge a merge tab with.
+    window._update_merge_with_menu()
+    assert not menu.isEnabled()
+
+
 def test_merge_with_menu_stays_open_while_checking(qtbot, window, pdf_paths):
     _open(window, pdf_paths)
     menu = window._tabs.tab_bar.context_menu_for(0)

@@ -182,6 +182,12 @@ class DocumentTabBar(QTabBar):
         # Re-setting the text makes the bar lay out the tab's new width.
         self.setTabText(index, self.tabText(index))
 
+    def merge_candidates(self, index: int) -> list[int]:
+        """Indices of the document tabs tab ``index`` can be merged with."""
+        return [
+            i for i in range(self.count()) if i != index and self.is_document_tab(i)
+        ]
+
     # -- Context menu ------------------------------------------------------
 
     def context_menu_for(self, index: int) -> TabContextMenu | None:
@@ -198,11 +204,7 @@ class DocumentTabBar(QTabBar):
             return None
         targets = list(self._selected)
         indices = self.selected_indices()
-        others = [
-            self._buttons_at(i)
-            for i in range(self.count())
-            if i != index and self.is_document_tab(i)
-        ]
+        others = [self._buttons_at(i) for i in self.merge_candidates(index)]
         menu = TabContextMenu(
             [self.tabText(i) for i in indices],
             self,

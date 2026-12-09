@@ -4,7 +4,9 @@ Each open PDF gets its own tab (see ``ui/tabs/``), and so does each merge in
 progress (see ``ui/merge/``); the sidebar always reflects the current tab.
 The File menu saves the current tab's document (Save / Save As / Save a
 Copy) and prints it (Print, Ctrl+P); the tab menu prints all selected tabs,
-one print dialog and job per document. Closing a tab or the window asks
+one print dialog and job per document. The Edit menu's "Merge with..."
+merges the current document with other open ones, like the tab menu's.
+Closing a tab or the window asks
 what to do with unsaved changes. The Help menu lists the keyboard shortcuts
 (F1) and shows the About dialog (see ``ui/help/``).
 Toolbar, thumbnail panel, and more editing actions (rotate/split/sign) will
@@ -40,6 +42,7 @@ from pdfalchemy.ui.sidebar import DEFAULT_WIDTH as SIDEBAR_DEFAULT_WIDTH
 from pdfalchemy.ui.sidebar import SidebarPanel
 from pdfalchemy.ui.tabs import DocumentTabWidget
 from pdfalchemy.ui.tabs.document_tabs import TabContent
+from pdfalchemy.ui.tabs.tab_menu import MergeWithMenu
 from pdfalchemy.ui.viewer import PdfViewerWidget
 
 _DEFAULT_TITLE = "PDF Alchemy"
@@ -223,6 +226,13 @@ class MainWindow(QMainWindow):
 
         edit_menu = self.menuBar().addMenu("&Edit")
         edit_menu.addAction(self.find_action)
+        edit_menu.addSeparator()
+        # Lists the documents open when the Edit menu is opened.
+        self.merge_with_menu = MergeWithMenu(edit_menu)
+        self.merge_with_menu.merge_requested.connect(self._merge_current_with)
+        self._merge_with_indices: list[int] = []
+        edit_menu.addMenu(self.merge_with_menu)
+        edit_menu.aboutToShow.connect(self._update_merge_with_menu)
 
         help_menu = self.menuBar().addMenu("&Help")
         help_menu.addAction(self.shortcuts_action)
@@ -279,6 +289,24 @@ class MainWindow(QMainWindow):
                 "Could not merge",
                 f"The documents can't be merged.\n\nReason: {error}",
             )
+
+    def _update_merge_with_menu(self) -> None:
+        """Offer the other open documents to merge the current document with."""
+        bar = self._tabs.tab_bar
+        index = bar.currentIndex()
+        candidates = (
+            bar.merge_candidates(index)
+            if index >= 0 and bar.is_document_tab(index)
+            else []
+        )
+        self._merge_with_indices = [index, *candidates] if candidates else []
+        self.merge_with_menu.set_candidates([bar.tabText(i) for i in candidates])
+
+    def _merge_current_with(self, positions: list[int]) -> None:
+        if not self._merge_with_indices:
+            return
+        current, *candidates = self._merge_with_indices
+        self._open_merge([current, *(candidates[p] for p in positions)])
 
     # -- Saving ----------------------------------------------------------------
 

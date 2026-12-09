@@ -43,7 +43,7 @@ class Context(StrEnum):
     DOCUMENT_OR_MERGE = "Document or merge tab"
     SEARCH_FIELD = "Search field (document tab)"
     TAB_BAR = "Tab bar"
-    MERGE_WITH_MENU = 'Tab menu → "Merge with..."'
+    MERGE_WITH_MENU = '"Merge with..." menu (tab menu or Edit menu)'
 
 
 @dataclass(frozen=True)

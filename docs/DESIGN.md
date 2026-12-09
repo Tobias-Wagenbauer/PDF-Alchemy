@@ -156,6 +156,8 @@ Borders are always **1px**, using the `border` token above — no shadows.
   multi-selection), then "Merge with..." (a submenu listing the other
   documents as checkable entries plus "Merge"; it stays open while
   checking) or "Merge all files", then Close. Merge tabs have no menu.
+  The Edit menu has the same "Merge with..." submenu for the current
+  document (disabled on merge tabs or without other documents).
 - **Merge tab:** `surface.0` background. The source columns (as many as
   fit next to the merged document, never scaled down) use
   `surface.1`, each headed by the file name (`text.secondary`, caption,

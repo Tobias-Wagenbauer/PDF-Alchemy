@@ -54,13 +54,67 @@ class _CheckListMenu(QMenu):
         super().keyPressEvent(event)
 
 
+class MergeWithMenu(_CheckListMenu):
+    """ "Merge with..." submenu: the other documents to check, then "Merge".
+
+    Used by the tab menu and the Edit menu; disabled without candidates.
+    """
+
+    #: Emitted with the positions (in the candidates) of the checked
+    #: documents to merge with.
+    merge_requested = Signal(list)
+
+    def __init__(
+        self, parent: QWidget | None = None, candidates: list[str] | None = None
+    ) -> None:
+        super().__init__("Merge with...", parent)
+        self.setObjectName("mergeWithMenu")
+        self.setIcon(merge_icon())
+        self.setToolTipsVisible(True)
+        self.candidate_actions: list[QAction] = []
+        self._separator = self.addSeparator()
+        self.confirm_action = self.addAction(merge_icon(), "Merge")
+        self.confirm_action.triggered.connect(self._confirm)
+        self.set_candidates(candidates or [])
+
+    def set_candidates(self, names: list[str]) -> None:
+        """List ``names`` (all unchecked) as the documents to merge with."""
+        for action in self.candidate_actions:
+            self.removeAction(action)
+            action.deleteLater()
+        self.candidate_actions = []
+        for name in names:
+            action = QAction(name, self)
+            action.setCheckable(True)
+            action.toggled.connect(self._update_confirm)
+            self.insertAction(self._separator, action)
+            self.candidate_actions.append(action)
+        self.setEnabled(bool(names))
+        self._update_confirm()
+
+    def _checked_positions(self) -> list[int]:
+        return [i for i, a in enumerate(self.candidate_actions) if a.isChecked()]
+
+    def _update_confirm(self) -> None:
+        checked = len(self._checked_positions())
+        too_many = checked + 1 > MAX_MERGE_SOURCES
+        self.confirm_action.setEnabled(checked > 0 and not too_many)
+        self.confirm_action.setToolTip(MERGE_LIMIT_TOOLTIP if too_many else "")
+
+    def _confirm(self) -> None:
+        positions = self._checked_positions()
+        if positions:
+            self.merge_requested.emit(positions)
+
+
 class TabContextMenu(QMenu):
     """Names the tab(s) it applies to in a header, followed by the actions.
 
     "Print..." prints the tab(s), each as its own print job. For a single
-    tab, "Merge with..." lists ``merge_candidates`` (names of the other
-    documents) to check; for several, "Merge all files" merges them, if
-    ``selection_mergeable`` and within :data:`MAX_MERGE_SOURCES`.
+    tab, "Merge with..." (a :class:`MergeWithMenu`) lists ``merge_candidates``
+    (names of the other documents) to check; for several, "Merge all files"
+    merges them, if ``selection_mergeable`` and within
+    :data:`MAX_MERGE_SOURCES`.
     """
 
     close_requested = Signal()
@@ -101,12 +155,17 @@ class TabContextMenu(QMenu):
         self.print_action.triggered.connect(self.print_requested)
         self.addSeparator()
 
-        self.merge_with_menu: QMenu | None = None
+        self.merge_with_menu: MergeWithMenu | None = None
         self.merge_with_actions: list[QAction] = []
         self.merge_confirm_action: QAction | None = None
         self.merge_all_action: QAction | None = None
         if len(names) == 1:
-            self._add_merge_with_menu(merge_candidates or [])
+            menu = MergeWithMenu(self, merge_candidates)
+            menu.merge_requested.connect(self.merge_with_requested)
+            self.addMenu(menu)
+            self.merge_with_menu = menu
+            self.merge_with_actions = menu.candidate_actions
+            self.merge_confirm_action = menu.confirm_action
         elif len(names) > 1:
             self.merge_all_action = self.addAction(merge_icon(), "Merge all files")
             if len(names) > MAX_MERGE_SOURCES:
@@ -119,35 +178,3 @@ class TabContextMenu(QMenu):
 
         self.close_action = self.addAction(close_icon(), "Close")
         self.close_action.triggered.connect(self.close_requested)
-
-    def _add_merge_with_menu(self, candidates: list[str]) -> None:
-        menu = _CheckListMenu("Merge with...", self)
-        menu.setObjectName("mergeWithMenu")
-        menu.setIcon(merge_icon())
-        menu.setToolTipsVisible(True)
-        for name in candidates:
-            action = menu.addAction(name)
-            action.setCheckable(True)
-            action.toggled.connect(self._update_merge_confirm)
-            self.merge_with_actions.append(action)
-        menu.addSeparator()
-        self.merge_confirm_action = menu.addAction(merge_icon(), "Merge")
-        self.merge_confirm_action.triggered.connect(self._confirm_merge_with)
-        menu.setEnabled(bool(candidates))
-        self.addMenu(menu)
-        self.merge_with_menu = menu
-        self._update_merge_confirm()
-
-    def _checked_positions(self) -> list[int]:
-        return [i for i, a in enumerate(self.merge_with_actions) if a.isChecked()]
-
-    def _update_merge_confirm(self) -> None:
-        checked = len(self._checked_positions())
-        too_many = checked + 1 > MAX_MERGE_SOURCES
-        self.merge_confirm_action.setEnabled(checked > 0 and not too_many)
-        self.merge_confirm_action.setToolTip(MERGE_LIMIT_TOOLTIP if too_many else "")
-
-    def _confirm_merge_with(self) -> None:
-        positions = self._checked_positions()
-        if positions:
-            self.merge_with_requested.emit(positions)
