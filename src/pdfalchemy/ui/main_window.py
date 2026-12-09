@@ -19,8 +19,16 @@ import os
 from pathlib import Path
 
 from pypdf.errors import PyPdfError
-from PySide6.QtCore import QByteArray, QCoreApplication, QSettings, Qt
-from PySide6.QtGui import QAction, QCloseEvent, QKeySequence
+from PySide6.QtCore import QByteArray, QCoreApplication, QSettings, Qt, QTimer
+from PySide6.QtGui import (
+    QAction,
+    QCloseEvent,
+    QDragEnterEvent,
+    QDragLeaveEvent,
+    QDragMoveEvent,
+    QDropEvent,
+    QKeySequence,
+)
 from PySide6.QtPdf import QPdfDocument
 from PySide6.QtPrintSupport import QPrinter
 from PySide6.QtWidgets import QMainWindow, QMessageBox, QSplitter
@@ -36,6 +44,7 @@ from pdfalchemy.services.print_service import (
     create_printer,
     print_document,
 )
+from pdfalchemy.ui.drop_overlay import DropOverlay, dropped_files
 from pdfalchemy.ui.help import AboutDialog, ShortcutsDialog, shortcut_sections
 from pdfalchemy.ui.merge import MergeView
 from pdfalchemy.ui.sidebar import DEFAULT_WIDTH as SIDEBAR_DEFAULT_WIDTH
@@ -108,6 +117,11 @@ class MainWindow(QMainWindow):
         splitter.setSizes([900 - SIDEBAR_DEFAULT_WIDTH, SIDEBAR_DEFAULT_WIDTH])
         splitter.setChildrenCollapsible(False)
         self.setCentralWidget(splitter)
+
+        # PDFs dropped anywhere on the window are opened. Drag-enter events
+        # that child widgets ignore are passed up to the window.
+        self.setAcceptDrops(True)
+        self._drop_overlay = DropOverlay(self)
 
         self._create_actions()
         self._create_menu()
@@ -574,3 +588,42 @@ class MainWindow(QMainWindow):
     def _interleave_merge_sources(self, sources: list[int]) -> None:
         if (view := self._current_merge()) is not None:
             view.interleave_sources(sources)
+
+    # -- Drag and drop -------------------------------------------------------
+
+    def _accept_pdf_drag(self, event: QDragMoveEvent) -> list[str]:
+        """Accept a drag carrying PDFs (as a copy) and return them, or ignore it."""
+        pdfs, skipped = dropped_files(event.mimeData())
+        # A "move" would let Explorer delete the dropped files.
+        if not pdfs or not event.possibleActions() & Qt.DropAction.CopyAction:
+            event.ignore()
+            self._drop_overlay.hide()
+            return []
+        event.setDropAction(Qt.DropAction.CopyAction)
+        event.accept()
+        if not self._drop_overlay.isVisible():
+            self._drop_overlay.show_for(pdfs, skipped)
+        return pdfs
+
+    def dragEnterEvent(self, event: QDragEnterEvent) -> None:
+        self._accept_pdf_drag(event)
+
+    def dragMoveEvent(self, event: QDragMoveEvent) -> None:
+        self._accept_pdf_drag(event)
+
+    def dragLeaveEvent(self, event: QDragLeaveEvent) -> None:
+        self._drop_overlay.hide()
+        super().dragLeaveEvent(event)
+
+    def dropEvent(self, event: QDropEvent) -> None:
+        pdfs = self._accept_pdf_drag(event)
+        self._drop_overlay.hide()
+        if pdfs:
+            # Opened after the drop returns: an error message box shown
+            # during the drop would block the app the files came from.
+            QTimer.singleShot(0, lambda: self._open_dropped(pdfs))
+
+    def _open_dropped(self, file_paths: list[str]) -> None:
+        self.activateWindow()
+        for file_path in file_paths:
+            self.open_path(file_path)

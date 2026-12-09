@@ -277,6 +277,33 @@ QPushButton#emptyStateOpenButton {
     padding: 8px 20px;
 }
 
+/* ---------- Drop overlay (PDFs dragged over the window) ---------- */
+
+QWidget#dropOverlay {
+    background-color: rgba(18, 18, 20, 0.92);
+}
+
+QFrame#dropOverlayFrame {
+    background-color: rgba(124, 58, 237, 0.16);
+    border: 2px dashed #7C3AED;
+    border-radius: 6px;
+}
+
+QLabel#dropOverlayHeading {
+    color: #F2F1F5;
+    background: transparent;
+    border: none;
+    font-size: 13pt;
+    font-weight: 600;
+}
+
+QLabel#dropOverlaySubtitle {
+    color: #A4A3AD;
+    background: transparent;
+    border: none;
+    font-size: 10pt;
+}
+
 QPushButton#mergeSaveButton {
     padding: 8px 12px;
     font-weight: 600;

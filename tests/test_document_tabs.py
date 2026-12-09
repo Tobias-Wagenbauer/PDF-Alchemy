@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import pytest
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QEvent, QMimeData, QPoint, QPointF, Qt, QUrl
+from PySide6.QtGui import QDragEnterEvent, QDragLeaveEvent, QDropEvent
 from PySide6.QtPdf import QPdfDocument
 from PySide6.QtWidgets import QApplication, QLabel, QLineEdit
 from reportlab.pdfgen import canvas
@@ -78,6 +79,73 @@ def test_failed_open_adds_no_tab(window, pdf_paths, tmp_path):
     assert error != QPdfDocument.Error.None_
     assert window._tabs.count() == 1
     assert window._tabs.current_viewer().file_path == pdf_paths[0]
+
+
+def _drag_mime(*paths):
+    mime = QMimeData()
+    mime.setUrls([QUrl.fromLocalFile(str(path)) for path in paths])
+    return mime
+
+
+def _send_drag(widget, event_type, mime, actions=Qt.DropAction.CopyAction):
+    """Send a drag event to ``widget`` (a child of the window, like Qt does)."""
+    pos = QPointF(widget.rect().center())
+    buttons = Qt.MouseButton.LeftButton
+    no_modifier = Qt.KeyboardModifier.NoModifier
+    if event_type == QEvent.Type.DragEnter:
+        event = QDragEnterEvent(pos, actions, mime, buttons, no_modifier)
+    else:
+        event = QDropEvent(pos, actions, mime, buttons, no_modifier)
+    QApplication.sendEvent(widget, event)
+    return event
+
+
+def test_dropped_pdfs_open_in_tabs(qtbot, window, pdf_paths, tmp_path):
+    notes = tmp_path / "notes.txt"
+    notes.write_text("not a pdf")
+    mime = _drag_mime(pdf_paths[0], notes, pdf_paths[1])
+    overlay = window._drop_overlay
+
+    enter = _send_drag(window._tabs, QEvent.Type.DragEnter, mime)
+    assert enter.isAccepted()
+    # Never a move, which would let Explorer delete the dropped files.
+    assert enter.dropAction() == Qt.DropAction.CopyAction
+    assert overlay.isVisible()
+    assert overlay.heading_label.text() == "Drop to open 2 PDFs"
+    assert overlay.subtitle_label.text() == "1 item that isn't a PDF will be skipped"
+
+    drop = _send_drag(window._tabs, QEvent.Type.Drop, mime)
+    assert drop.isAccepted()
+    assert not overlay.isVisible()
+    qtbot.waitUntil(lambda: window._tabs.count() == 2)
+    assert _tab_names(window._tabs) == ["alpha.pdf", "beta.pdf"]
+
+
+def test_drags_without_pdfs_or_copy_are_ignored(window, pdf_paths, tmp_path):
+    notes = tmp_path / "notes.txt"
+    notes.write_text("not a pdf")
+
+    enter = _send_drag(window._tabs, QEvent.Type.DragEnter, _drag_mime(notes))
+    assert not enter.isAccepted()
+    move_only = _send_drag(
+        window._tabs,
+        QEvent.Type.DragEnter,
+        _drag_mime(pdf_paths[0]),
+        actions=Qt.DropAction.MoveAction,
+    )
+    assert not move_only.isAccepted()
+    assert not window._drop_overlay.isVisible()
+
+
+def test_drag_leaving_the_window_hides_the_overlay(window, pdf_paths):
+    _send_drag(window._tabs, QEvent.Type.DragEnter, _drag_mime(pdf_paths[2]))
+    overlay = window._drop_overlay
+    assert overlay.heading_label.text() == "Drop to open gamma.pdf"
+    assert not overlay.subtitle_label.isVisibleTo(overlay)
+
+    QApplication.sendEvent(window._tabs, QDragLeaveEvent())
+    assert not overlay.isVisible()
+    assert window._tabs.count() == 0
 
 
 @pytest.mark.parametrize("size", [(1100, 700), (700, 1100)])

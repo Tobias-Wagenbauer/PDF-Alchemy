@@ -204,6 +204,12 @@ Borders are always **1px**, using the `border` token above — no shadows.
   replacement confirmed). Then "Detailed merge". At the bottom of the panel
   (above the logo), a full-width primary button "Save merged document..."
   (semibold, 8px/12px padding), disabled while the merge has no pages.
+- **Drop overlay:** while PDF files are dragged over the window, it is
+  covered by a `surface.0` scrim (92% opaque) with a 16px inset frame:
+  `accent.muted` fill, 2px dashed `accent.default` border, `radius.md`.
+  Centred in it: "Drop to open name.pdf" / "Drop to open N PDFs" (13pt,
+  semibold, `text.primary`) and, only if the drag carries other items,
+  "N items that aren't PDFs will be skipped" (`text.secondary`).
 
 ## Iconography
 

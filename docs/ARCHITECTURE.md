@@ -89,7 +89,9 @@ All PySide6-specific code lives here. Widgets call into `services/` and
   only; the tab menu prints the selection, one dialog and job per
   document), the Edit menu's "Merge with..." (the current document with
   the other open documents) and asks about unsaved changes before tabs or
-  the window close.
+  the window close. Accepts PDF files dropped anywhere on the window.
+- `drop_overlay.py` — `dropped_files()` (the PDFs a drag carries) and
+  `DropOverlay`, shown over the window while PDFs are dragged over it.
 - `tabs/` — document tabs package:
   - `document_tabs.py` — `DocumentTabWidget`: the tab bar plus a stack with
     one tab content per tab (or the empty-state card). A tab content is a

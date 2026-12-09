@@ -15,6 +15,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
   to the pages clears the selection) and dragged into the merged document
   together, where they're placed in page order. Selected pages get an
   accent border and tint; the drag image shows how many pages are dragged.
+- Drag & drop: PDF files dropped anywhere on the window open in their own
+  tabs. While they're dragged over the window, an overlay says what the
+  drop will open (and how many non-PDF items will be skipped).
 
 ## [1.0.0] - 2026-12-08
 
