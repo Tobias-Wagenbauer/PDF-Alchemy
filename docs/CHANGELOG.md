@@ -7,6 +7,15 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Merge tab: several pages of one source document can be selected
+  (Ctrl+click adds or removes a page, Shift+click selects the pages from
+  the last clicked one; a plain click selects just one page, clicking next
+  to the pages clears the selection) and dragged into the merged document
+  together, where they're placed in page order. Selected pages get an
+  accent border and tint; the drag image shows how many pages are dragged.
+
 ## [1.0.0] - 2026-12-08
 
 First stable release.

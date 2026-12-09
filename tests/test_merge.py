@@ -74,6 +74,21 @@ def test_a_source_page_can_only_be_placed_once(model):
         model.insert_page(5, 1, 0)
 
 
+def test_insert_pages_places_them_in_order_or_not_at_all(model):
+    model.insert_page(0, 1, 0)
+    model.insert_pages(0, 0, [2, 0])
+    assert model.entries == (SourcePage(0, 2), SourcePage(0, 0), SourcePage(1, 0))
+    for pages, error in (
+        ([1, 0], ValueError),
+        ([1, 1], ValueError),
+        ([1, 3], IndexError),
+    ):
+        with pytest.raises(error):
+            model.insert_pages(0, 0, pages)
+    assert not model.is_placed(0, 1)
+    assert len(model) == 3
+
+
 def _size(blank: BlankPage) -> tuple[float, float]:
     return blank.width, blank.height
 

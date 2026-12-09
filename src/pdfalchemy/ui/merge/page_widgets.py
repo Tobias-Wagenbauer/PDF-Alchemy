@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import QPoint, QSize, Qt, Signal
+from PySide6.QtCore import QPoint, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QDragEnterEvent,
@@ -12,6 +12,7 @@ from PySide6.QtGui import (
     QMouseEvent,
     QPainter,
     QPaintEvent,
+    QPen,
     QPixmap,
     QResizeEvent,
 )
@@ -30,26 +31,39 @@ from pdfalchemy.core.merge import MergeEntry, SourcePage
 from pdfalchemy.ui.icons import ICON_SIZE, add_page_icon, close_icon
 from pdfalchemy.ui.merge.drag import PageDrag
 from pdfalchemy.ui.merge.page_renderer import PageRenderer
+from pdfalchemy.ui.theme import Colors
 
 #: Height (px) of a used page's outline left in its source column.
 USED_SLOT_HEIGHT = 28
 ADD_EMPTY_TEXT = "Add empty"
+SOURCE_PAGE_TOOLTIP = (
+    "Drag into the merged document, or double-click to add it at the end.\n"
+    "Ctrl+click or Shift+click to select several pages and drag them together."
+)
 _BUTTON_SIZE = 20
 # Room (px) the add button needs around its icon/text (sideways and
 # vertically), and the gap between a drop zone's drop area and its button.
 _BUTTON_PADDING = 16
 _BUTTON_V_PADDING = 10
 _ZONE_SPACING = 8
+# A selected page's accent border (px) and the opacity of its accent tint.
+_SELECTION_BORDER = 3
+_SELECTION_TINT_ALPHA = 0.16
 
 
 class PageView(QWidget):
     """One page drawn at the widget's (fixed) size: rendered, or white if blank.
 
-    Dragging it emits :attr:`drag_requested`; the owner starts the drag.
+    A left press emits :attr:`pressed`, and releasing it without dragging
+    :attr:`clicked` (both with the keyboard modifiers). Dragging it emits
+    :attr:`drag_requested`; the owner starts the drag.
     """
 
     drag_requested = Signal()
     double_clicked = Signal()
+    #: Emitted with the ``Qt.KeyboardModifiers`` of the press / click.
+    pressed = Signal(object)
+    clicked = Signal(object)
 
     def __init__(
         self,
@@ -64,7 +78,18 @@ class PageView(QWidget):
         self._source = source
         self._page = page
         self._press_pos: QPoint | None = None
+        self._selected = False
         self.setCursor(Qt.CursorShape.OpenHandCursor)
+
+    @property
+    def is_selected(self) -> bool:
+        return self._selected
+
+    def set_selected(self, selected: bool) -> None:
+        """Highlight the page (with an accent border and tint) or not."""
+        if selected != self._selected:
+            self._selected = selected
+            self.update()
 
     def page_pixmap(self) -> QPixmap:
         """The page as currently shown (e.g. for the drag image)."""
@@ -81,10 +106,22 @@ class PageView(QWidget):
                     self._source, self._page, self.size(), self.devicePixelRatioF()
                 ),
             )
+        if self._selected:
+            tint = QColor(Colors.ACCENT_DEFAULT)
+            tint.setAlphaF(_SELECTION_TINT_ALPHA)
+            painter.fillRect(self.rect(), tint)
+            pen = QPen(QColor(Colors.ACCENT_DEFAULT), _SELECTION_BORDER)
+            pen.setJoinStyle(Qt.PenJoinStyle.MiterJoin)
+            painter.setPen(pen)
+            half = _SELECTION_BORDER / 2
+            painter.drawRect(QRectF(self.rect()).adjusted(half, half, -half, -half))
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
             self._press_pos = event.position().toPoint()
+            self.pressed.emit(event.modifiers())
+            event.accept()
+            return
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
@@ -99,7 +136,10 @@ class PageView(QWidget):
         super().mouseMoveEvent(event)
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        not_dragged = self._press_pos is not None
         self._press_pos = None
+        if event.button() == Qt.MouseButton.LeftButton and not_dragged:
+            self.clicked.emit(event.modifiers())
         super().mouseReleaseEvent(event)
 
     def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
@@ -123,11 +163,10 @@ class SourcePageSlot(QWidget):
     ) -> None:
         super().__init__(parent)
         self.page_view = PageView(renderer, source, page, self)
-        self.page_view.setToolTip(
-            "Drag into the merged document, or double-click to add it at the end"
-        )
+        self.page_view.setToolTip(SOURCE_PAGE_TOOLTIP)
         self._number = QLabel(str(page + 1), self)
         self._number.setObjectName("mergePageNumber")
+        self._number.setProperty("selected", False)
         self._number.setAlignment(Qt.AlignmentFlag.AlignHCenter)
         self.used_outline = QLabel(f"Page {page + 1}", self)
         self.used_outline.setObjectName("mergeUsedSlot")
@@ -152,6 +191,18 @@ class SourcePageSlot(QWidget):
         self.page_view.setVisible(not used)
         self._number.setVisible(not used)
         self.used_outline.setVisible(used)
+
+    @property
+    def is_selected(self) -> bool:
+        return self.page_view.is_selected
+
+    def set_selected(self, selected: bool) -> None:
+        """Highlight the page and its number (accent) or not."""
+        self.page_view.set_selected(selected)
+        if self._number.property("selected") != selected:
+            self._number.setProperty("selected", selected)
+            self._number.style().unpolish(self._number)
+            self._number.style().polish(self._number)
 
     def set_sizes(self, page_size: QSize, width: int) -> None:
         """Show the page at ``page_size`` and the used outline ``width`` px wide."""

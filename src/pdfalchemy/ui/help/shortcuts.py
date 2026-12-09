@@ -170,6 +170,16 @@ def shortcut_sections(window: MainWindow) -> list[ShortcutSection]:
                     "Add a source page to the end of the merge",
                     Context.MERGE,
                 ),
+                Shortcut(
+                    ("Ctrl+Click",),
+                    "Add a source page to the selection, or remove it",
+                    Context.MERGE,
+                ),
+                Shortcut(
+                    ("Shift+Click",),
+                    "Select the source pages from the last clicked one to this one",
+                    Context.MERGE,
+                ),
             ),
         ),
         ShortcutSection(

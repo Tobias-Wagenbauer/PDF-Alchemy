@@ -163,7 +163,11 @@ Borders are always **1px**, using the `border` token above — no shadows.
   "Append remaining pages to top / to bottom"), with a `border` divider
   below the header. They list their pages with the
   page number below each (caption, `text.secondary`), sized so about 2.5
-  pages fit the column height. A page already used in the merged document
+  pages fit the column height. A selected page (Ctrl/Shift+click) gets a
+  3px `accent.default` border and an `accent.muted` tint, and its number
+  turns `accent.hover` (semibold); dragging several pages shows a second
+  page behind the first and an `accent.default` badge with the count. A
+  page already used in the merged document
   leaves a 28px dashed `border` outline with "Page N" (`text.disabled`).
   The centre column ("Merged document") shows pages 1.5x the size of the
   source pages, each with a 20x20 "x" button above its top-right corner

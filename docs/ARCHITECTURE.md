@@ -126,8 +126,9 @@ All PySide6-specific code lives here. Widgets call into `services/` and
     button, and drop zones (a drop area and an "Add empty" button, 4:1).
   - `page_renderer.py` — renders source pages from the snapshots via
     `QPdfDocument`, with a small cache.
-  - `drag.py` — `PageDrag`, the drag-and-drop payload (a source page or a
-    merged page, tagged with the view it belongs to).
+  - `drag.py` — `PageDrag`, the drag-and-drop payload (selected pages of
+    one source, in page order, or a merged page, tagged with the view it
+    belongs to). The page selection lives in each `SourceColumn`.
 - `viewer/` — the PDF page viewer package:
   - `viewer_widget.py` — `PdfViewerWidget`, a thin coordinator built on
     `QPdfView` / `QPdfDocument`. Renders its `core.document.PdfDocument`

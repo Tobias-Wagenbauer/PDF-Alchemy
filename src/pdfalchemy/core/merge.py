@@ -113,14 +113,26 @@ class MergeModel:
         Raises :class:`ValueError` if the page is already placed and
         :class:`IndexError` for an invalid source, page or position.
         """
+        self.insert_pages(position, source, [page])
+
+    def insert_pages(self, position: int, source: int, pages: Sequence[int]) -> None:
+        """Place source pages, in the given order, before the entry at ``position``.
+
+        Nothing is placed if any page is invalid: raises :class:`ValueError`
+        if a page is already placed or listed twice and :class:`IndexError`
+        for an invalid source, page or position.
+        """
         if not 0 <= source < len(self._sources):
             raise IndexError(f"No source {source}.")
-        if not 0 <= page < self._sources[source].page_count:
-            raise IndexError(f"Source {source} has no page {page}.")
-        if self.is_placed(source, page):
-            raise ValueError(f"Page {page} of source {source} is already placed.")
+        for page in pages:
+            if not 0 <= page < self._sources[source].page_count:
+                raise IndexError(f"Source {source} has no page {page}.")
+            if self.is_placed(source, page):
+                raise ValueError(f"Page {page} of source {source} is already placed.")
+        if len(set(pages)) != len(pages):
+            raise ValueError(f"A page is listed twice: {list(pages)}")
         self._check_position(position)
-        self._entries.insert(position, SourcePage(source, page))
+        self._entries[position:position] = [SourcePage(source, p) for p in pages]
 
     def insert_blank(self, position: int) -> BlankPage:
         """Insert an empty page at ``position`` and return it.

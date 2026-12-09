@@ -5,7 +5,9 @@ three pages per column height. The columns are arranged left and right of
 the (larger) merged document as set in the sidebar (see
 :class:`SourceArrangement`); only as many as fit next to the merged
 document's full width are shown. Pages are dragged into drop zones in the
-centre column, or double-clicked to add them at the end. A page in the
+centre column, or double-clicked to add them at the end. Several pages of
+one source can be selected (Ctrl/Shift+click) and dragged in together, in
+page order. A page in the
 merged document leaves a short outline in its source column; removing it
 (its "x" button) puts it back there.
 
@@ -15,13 +17,24 @@ then synced to it, reusing existing page widgets so scroll positions stay.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from functools import partial
 from pathlib import Path
 
-from PySide6.QtCore import QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QCursor, QDrag, QResizeEvent, QShowEvent
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import (
+    QColor,
+    QCursor,
+    QDrag,
+    QFontMetrics,
+    QMouseEvent,
+    QPainter,
+    QPixmap,
+    QResizeEvent,
+    QShowEvent,
+)
 from PySide6.QtWidgets import (
+    QApplication,
     QHBoxLayout,
     QLabel,
     QMenu,
@@ -39,6 +52,7 @@ from pdfalchemy.ui.merge.arrangement import SourceArrangement
 from pdfalchemy.ui.merge.drag import PageDrag
 from pdfalchemy.ui.merge.page_renderer import PageRenderer
 from pdfalchemy.ui.merge.page_widgets import DropZone, MergedPageCard, SourcePageSlot
+from pdfalchemy.ui.theme import Colors
 
 #: Source pages (portrait) visible per column height.
 PAGES_PER_SIDE_VIEW = 2.5
@@ -61,6 +75,10 @@ CENTER_MARGINS = 2 * _COLUMN_MARGIN + _SCROLLBAR_WIDTH
 _MIN_PAGE_HEIGHT = 60
 _HEADER_BUTTON_SIZE = 20
 _DRAG_IMAGE_SIZE = 120
+# Dragging several pages shows a second page this far (px) behind the first
+# and a badge (this diameter, px) with the number of pages.
+_DRAG_STACK_OFFSET = 6
+_DRAG_BADGE_SIZE = 24
 # While dragging, the merged document scrolls when the cursor is this close
 # (px) to its top/bottom edge, by up to _AUTOSCROLL_STEP px per tick.
 _AUTOSCROLL_MARGIN = 48
@@ -73,6 +91,39 @@ def fit_size(page_size: tuple[float, float], box_width: int, box_height: int) ->
     width, height = page_size
     scale = min(box_width / width, box_height / height)
     return QSize(max(1, round(width * scale)), max(1, round(height * scale)))
+
+
+def _stacked_drag_image(image: QPixmap, count: int) -> QPixmap:
+    """``image`` in front of another page, with a badge showing ``count``."""
+    ratio = image.devicePixelRatio()
+    page = QRectF(QPointF(0, 0), image.deviceIndependentSize())
+    text = str(count)
+    font = QApplication.font()
+    font.setBold(True)
+    badge_width = max(_DRAG_BADGE_SIZE, QFontMetrics(font).horizontalAdvance(text) + 12)
+    radius = _DRAG_BADGE_SIZE / 2
+    page.translate(0, radius)
+    width = page.width() + max(_DRAG_STACK_OFFSET, badge_width / 2)
+    height = page.bottom() + _DRAG_STACK_OFFSET
+
+    result = QPixmap(round(width * ratio), round(height * ratio))
+    result.setDevicePixelRatio(ratio)
+    result.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(result)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(QColor(Colors.BORDER))
+    painter.setBrush(QColor("white"))
+    painter.drawRect(page.translated(_DRAG_STACK_OFFSET, _DRAG_STACK_OFFSET))
+    painter.drawPixmap(page.topLeft(), image)
+    badge = QRectF(page.right() - badge_width / 2, 0, badge_width, _DRAG_BADGE_SIZE)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(Colors.ACCENT_DEFAULT))
+    painter.drawRoundedRect(badge, radius, radius)
+    painter.setFont(font)
+    painter.setPen(QColor(Colors.TEXT_PRIMARY))
+    painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, text)
+    painter.end()
+    return result
 
 
 class _ElidedLabel(QLabel):
@@ -144,17 +195,25 @@ class _Column(QWidget):
 class SourceColumn(_Column):
     """The pages of one source document, headed by its name and a "..." menu.
 
+    Unused pages can be selected: a click selects just that page, Ctrl+click
+    adds or removes one, Shift+click selects the unused pages from the last
+    clicked one (the anchor) to this one; clicking next to the pages clears
+    the selection. Dragging a selected page drags the whole selection.
+
     The menu places the pages not used yet at the top or bottom of the
     merged document.
     """
 
-    #: Emitted with the 0-based page the user started dragging.
-    drag_requested = Signal(int)
+    #: Emitted with the 0-based page the user started dragging and the pages
+    #: to drag (the selection, in page order, if that page is selected).
+    drag_requested = Signal(int, object)
     #: Emitted with the 0-based page the user double-clicked.
     append_requested = Signal(int)
     #: Emitted with ``True`` (top) / ``False`` (bottom) to place the pages
     #: not used yet there.
     append_remaining_requested = Signal(bool)
+    #: Emitted when the selected pages changed.
+    selection_changed = Signal()
 
     def __init__(
         self,
@@ -166,17 +225,25 @@ class SourceColumn(_Column):
         super().__init__(source.name, "mergeSourceColumn", parent)
         self._source = source
         self._slots: list[SourcePageSlot] = []
+        self._selected: set[int] = set()
+        self._anchor: int | None = None
+        # A click on a selected page that only takes effect on release, so
+        # the page can still be dragged with the rest of the selection:
+        # (page, True) removes it from the selection, (page, False) makes it
+        # the only selected page.
+        self._pending_click: tuple[int, bool] | None = None
         for page in range(source.page_count):
             slot = SourcePageSlot(renderer, source_index, page, self.content)
-            slot.page_view.drag_requested.connect(
-                partial(self.drag_requested.emit, page)
-            )
+            slot.page_view.pressed.connect(partial(self._on_pressed, page))
+            slot.page_view.clicked.connect(partial(self._on_clicked, page))
+            slot.page_view.drag_requested.connect(partial(self._on_drag, page))
             slot.page_view.double_clicked.connect(
                 partial(self.append_requested.emit, page)
             )
             self.content_layout.addWidget(slot)
             self._slots.append(slot)
         self.content_layout.addStretch(1)
+        self.content.installEventFilter(self)
 
         self.menu = QMenu(self)
         self.menu.setObjectName("mergeColumnMenu")
@@ -229,6 +296,71 @@ class SourceColumn(_Column):
         for slot, is_used in zip(self._slots, used, strict=True):
             slot.set_used(is_used)
         self.update_menu()
+        unused = {page for page in self._selected if not used[page]}
+        if unused != self._selected:
+            self.set_selection(unused)
+
+    # -- Selection -------------------------------------------------------------
+
+    def selected_pages(self) -> list[int]:
+        """The selected pages, in page order."""
+        return sorted(self._selected)
+
+    def set_selection(self, pages: Iterable[int], anchor: int | None = None) -> None:
+        """Select the unused ones of ``pages`` (and set the anchor, if given)."""
+        selected = {page for page in pages if not self._slots[page].is_used}
+        if anchor is not None:
+            self._anchor = anchor
+        if selected == self._selected:
+            return
+        self._selected = selected
+        for page, slot in enumerate(self._slots):
+            slot.set_selected(page in selected)
+        self.selection_changed.emit()
+
+    def clear_selection(self) -> None:
+        self._pending_click = None
+        self.set_selection(())
+
+    def _on_pressed(self, page: int, modifiers: Qt.KeyboardModifier) -> None:
+        self._pending_click = None
+        if modifiers & Qt.KeyboardModifier.ShiftModifier:
+            if self._anchor is None:
+                self._anchor = page
+            low, high = sorted((self._anchor, page))
+            self.set_selection(range(low, high + 1))
+        elif page not in self._selected:
+            if modifiers & Qt.KeyboardModifier.ControlModifier:
+                self.set_selection([*self._selected, page], anchor=page)
+            else:
+                self.set_selection([page], anchor=page)
+        else:
+            toggle = bool(modifiers & Qt.KeyboardModifier.ControlModifier)
+            self._pending_click = (page, toggle)
+
+    def _on_clicked(self, page: int, _modifiers: Qt.KeyboardModifier) -> None:
+        pending, self._pending_click = self._pending_click, None
+        if pending is None or pending[0] != page:
+            return
+        if pending[1]:
+            self.set_selection(self._selected - {page}, anchor=page)
+        else:
+            self.set_selection([page], anchor=page)
+
+    def _on_drag(self, page: int) -> None:
+        self._pending_click = None
+        pages = self.selected_pages() if page in self._selected else [page]
+        self.drag_requested.emit(page, pages)
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if (
+            watched is self.content
+            and isinstance(event, QMouseEvent)
+            and event.type() == QEvent.Type.MouseButtonPress
+            and event.button() == Qt.MouseButton.LeftButton
+        ):
+            self.clear_selection()
+        return super().eventFilter(watched, event)
 
 
 class MergedColumn(_Column):
@@ -424,11 +556,12 @@ class MergeView(QWidget):
             for index, source in enumerate(sources)
         ]
         for index, column in enumerate(self._source_columns):
-            column.drag_requested.connect(partial(self._drag_source_page, index))
+            column.drag_requested.connect(partial(self._drag_source_pages, index))
             column.append_requested.connect(partial(self.append_page, index))
             column.append_remaining_requested.connect(
                 partial(self.append_remaining, index)
             )
+            column.selection_changed.connect(partial(self._selection_changed, index))
         self._merged = MergedColumn(self._renderer, self._model, self.drag_id, self)
         self._merged.dropped.connect(self.drop)
         self._merged.add_blank_requested.connect(self.add_blank_page)
@@ -561,7 +694,11 @@ class MergeView(QWidget):
 
     def place_page(self, position: int, source: int, page: int) -> None:
         """Put a source page into the merged document at gap ``position``."""
-        self._model.insert_page(position, source, page)
+        self.place_pages(position, source, [page])
+
+    def place_pages(self, position: int, source: int, pages: Sequence[int]) -> None:
+        """Put source pages into the merged document at gap ``position``, in order."""
+        self._model.insert_pages(position, source, pages)
         self._changed()
 
     def append_page(self, source: int, page: int) -> None:
@@ -600,15 +737,17 @@ class MergeView(QWidget):
             self._changed()
 
     def drop(self, position: int, payload: PageDrag) -> None:
-        """Handle ``payload`` dropped on the drop zone at gap ``position``."""
+        """Handle ``payload`` dropped on the drop zone at gap ``position``.
+
+        Source pages already in the merged document are skipped.
+        """
         if payload.index is not None:
             self.move_page(payload.index, position)
-        elif (
-            payload.source is not None
-            and payload.page is not None
-            and not self._model.is_placed(payload.source, payload.page)
-        ):
-            self.place_page(position, payload.source, payload.page)
+        elif payload.source is not None and payload.pages:
+            pages = list(dict.fromkeys(payload.pages))
+            pages = [p for p in pages if not self._model.is_placed(payload.source, p)]
+            if pages:
+                self.place_pages(position, payload.source, pages)
 
     def _changed(self) -> None:
         for index, column in enumerate(self._source_columns):
@@ -621,16 +760,25 @@ class MergeView(QWidget):
         self._merged.sync()
         self.document_state_changed.emit()
 
+    def _selection_changed(self, source: int) -> None:
+        """Keep the selection within one source: selecting clears the others."""
+        if not self._source_columns[source].selected_pages():
+            return
+        for index, column in enumerate(self._source_columns):
+            if index != source:
+                column.clear_selection()
+
     # -- Dragging --------------------------------------------------------------
 
-    def _drag_source_page(self, source: int, page: int) -> None:
+    def _drag_source_pages(self, source: int, page: int, pages: list[int]) -> None:
         view = self._source_columns[source].slot(page).page_view
-        self._run_drag(view, PageDrag(self.drag_id, source=source, page=page))
+        payload = PageDrag(self.drag_id, source=source, pages=tuple(pages))
+        self._run_drag(view, payload, len(pages))
 
     def _drag_merged_page(self, card: MergedPageCard) -> None:
         self._run_drag(card.page_view, PageDrag(self.drag_id, index=card.index))
 
-    def _run_drag(self, widget: QWidget, payload: PageDrag) -> None:
+    def _run_drag(self, widget: QWidget, payload: PageDrag, count: int = 1) -> None:
         drag = QDrag(widget)
         drag.setMimeData(payload.to_mime())
         image = widget.grab().scaled(
@@ -639,6 +787,8 @@ class MergeView(QWidget):
             Qt.AspectRatioMode.KeepAspectRatio,
             Qt.TransformationMode.SmoothTransformation,
         )
+        if count > 1:
+            image = _stacked_drag_image(image, count)
         drag.setPixmap(image)
         drag.setHotSpot(image.rect().center() / image.devicePixelRatio())
         self._merged.start_autoscroll()

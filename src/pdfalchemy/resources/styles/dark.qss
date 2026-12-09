@@ -419,6 +419,11 @@ QLabel#mergePageNumber {
     font-size: 9pt;
 }
 
+QLabel#mergePageNumber[selected="true"] {
+    color: #8B5CF6;
+    font-weight: 600;
+}
+
 QLabel#mergeUsedSlot {
     color: #5A5960;
     font-size: 9pt;

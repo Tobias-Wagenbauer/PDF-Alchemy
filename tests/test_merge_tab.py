@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 from pypdf import PdfReader
-from PySide6.QtCore import QModelIndex, QPointF, Qt
+from PySide6.QtCore import QModelIndex, QPoint, QPointF, Qt
 from PySide6.QtGui import QDragEnterEvent, QDropEvent
 from PySide6.QtWidgets import QApplication, QMessageBox, QToolButton
 from reportlab.pdfgen import canvas
@@ -210,7 +210,7 @@ def test_dropping_moving_and_removing_pages(window, pdf_paths):
     assert zone.height() > 3 * DROP_ZONE_HEIGHT
     assert zone.drop_area.width() == pytest.approx(4 * zone.add_button.width(), abs=8)
     assert zone.add_button.height() == zone.height()
-    assert _drop(zone, PageDrag(view.drag_id, source=0, page=1))
+    assert _drop(zone, PageDrag(view.drag_id, source=0, pages=(1,)))
     assert left.slot(1).is_used
     assert window.save_action.isEnabled()
 
@@ -218,8 +218,8 @@ def test_dropping_moving_and_removing_pages(window, pdf_paths):
     zones = merged.zones()
     assert len(zones) == 2
     assert zones[0].height() < merged.cards()[0].height() / 3
-    assert _drop(zones[0], PageDrag(view.drag_id, source=1, page=2))
-    assert _drop(merged.zones()[1], PageDrag(view.drag_id, source=0, page=0))
+    assert _drop(zones[0], PageDrag(view.drag_id, source=1, pages=(2,)))
+    assert _drop(merged.zones()[1], PageDrag(view.drag_id, source=0, pages=(0,)))
     assert [c.entry for c in merged.cards()] == list(view.model.entries)
     assert [(e.source, e.page) for e in view.model.entries] == [(1, 2), (0, 0), (0, 1)]
 
@@ -228,7 +228,9 @@ def test_dropping_moving_and_removing_pages(window, pdf_paths):
     assert [(e.source, e.page) for e in view.model.entries] == [(0, 0), (0, 1), (1, 2)]
 
     # Pages from another merge view are refused.
-    assert not _drop(merged.zones()[0], PageDrag(view.drag_id + 1, source=1, page=0))
+    assert not _drop(
+        merged.zones()[0], PageDrag(view.drag_id + 1, source=1, pages=(0,))
+    )
 
     merged.zones()[1].add_button.click()
     assert len(view.model) == 4
@@ -249,6 +251,61 @@ def test_double_clicking_a_source_page_appends_it(qtbot, window, pdf_paths):
         qtbot.mouseDClick(page_view, Qt.MouseButton.LeftButton)
     assert [(e.source, e.page) for e in view.model.entries] == [(0, 0), (1, 2), (0, 1)]
     assert view.source_column(1).slot(2).is_used
+
+
+def test_selected_source_pages_are_dragged_in_together(
+    qtbot, monkeypatch, window, pdf_paths
+):
+    _open(window, pdf_paths[:2])
+    view = _merge_first_two(window)
+    left, right = view.source_column(0), view.source_column(1)
+    ctrl, shift = Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.ShiftModifier
+
+    def click(column, page, modifier=Qt.KeyboardModifier.NoModifier):
+        page_view = column.slot(page).page_view
+        qtbot.mouseClick(page_view, Qt.MouseButton.LeftButton, modifier)
+
+    click(left, 2)
+    click(left, 0, ctrl)
+    assert left.selected_pages() == [0, 2]
+    assert left.slot(2).is_selected and not left.slot(1).is_selected
+    click(left, 2, ctrl)
+    assert left.selected_pages() == [0]
+    # Shift+click selects from the last clicked page.
+    click(left, 0)
+    click(left, 2, shift)
+    assert left.selected_pages() == [0, 1, 2]
+    # A plain click on a selected page makes it the only selected one.
+    click(left, 1)
+    assert left.selected_pages() == [1]
+    # The selection stays within one source.
+    click(right, 0)
+    assert (left.selected_pages(), right.selected_pages()) == ([], [0])
+    qtbot.mouseClick(right.content, Qt.MouseButton.LeftButton, pos=QPoint(1, 1))
+    assert right.selected_pages() == []
+
+    # Dragging a selected page drags the whole selection, in page order.
+    payloads = []
+    monkeypatch.setattr(
+        view, "_run_drag", lambda _widget, payload, _count=1: payloads.append(payload)
+    )
+    view.place_page(0, 1, 0)
+    click(left, 2)
+    click(left, 0, shift)
+    left.slot(1).page_view.drag_requested.emit()
+    assert payloads == [PageDrag(view.drag_id, source=0, pages=(0, 1, 2))]
+    assert _drop(view.merged_column.zones()[0], payloads[0])
+    entries = [(e.source, e.page) for e in view.model.entries]
+    assert entries == [(0, 0), (0, 1), (0, 2), (1, 0)]
+    assert left.selected_pages() == []
+
+    # An unselected page is dragged alone; pages already placed are skipped.
+    click(right, 1)
+    right.slot(2).page_view.drag_requested.emit()
+    assert payloads[-1] == PageDrag(view.drag_id, source=1, pages=(2,))
+    assert _drop(view.merged_column.zones()[4], PageDrag(view.drag_id, 1, (0, 2, 1)))
+    entries = [(e.source, e.page) for e in view.model.entries]
+    assert entries == [(0, 0), (0, 1), (0, 2), (1, 0), (1, 2), (1, 1)]
 
 
 def test_source_columns_fit_the_width_and_follow_the_sidebar(window, pdf_paths):
