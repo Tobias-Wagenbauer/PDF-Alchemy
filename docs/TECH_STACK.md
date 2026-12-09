@@ -15,6 +15,7 @@ Versions are the ones pinned in [`requirements.txt`](../requirements.txt);
 | UI framework | [PySide6](https://doc.qt.io/qtforpython/) (Qt for Python) | 6.12.0 | LGPLv3 |
 | PDF rendering/viewing | Qt's built-in `QtPdf` module (`QPdfDocument`/`QPdfView`, search via `QPdfSearchModel`) | (with PySide6) | LGPLv3 (part of Qt/PySide6) |
 | PDF editing (merge/split/rotate/remove) | [`pypdf`](https://pypdf.readthedocs.io/) | 6.20.1 | MIT |
+| PDF compression | [`pikepdf`](https://pikepdf.readthedocs.io/) (Python bindings for [qpdf](https://qpdf.readthedocs.io/)) + [Pillow](https://python-pillow.github.io/) (image downsampling/JPEG; already installed with `reportlab`) | 10.18.4, 12.3.0 | MPL-2.0 (qpdf: Apache-2.0), MIT-CMU |
 | Visual signature stamping | [`reportlab`](https://www.reportlab.com/opensource/) | 5.0.1 | BSD |
 | Cryptographic signing (PAdES) | [`pyHanko`](https://github.com/MatthiasValvekens/pyHanko) (uses `cryptography`; its `asn1crypto` dependency also reads signer names/times for the sidebar's file details) | 0.37.0 | MIT |
 | Printing | Qt's `QPrinter` / `QPrintDialog` (part of PySide6) | (with PySide6) | LGPLv3 |
@@ -24,10 +25,11 @@ Versions are the ones pinned in [`requirements.txt`](../requirements.txt);
 | Testing | `pytest`, `pytest-qt` | 9.1.1, 4.5.0 | MIT |
 | Formatting & linting | `black`, `ruff` | 26.10.1, 0.17.1 | MIT |
 
-All runtime libraries are permissive (MIT/BSD) or LGPL, which keeps the
+All runtime libraries are permissive (MIT/BSD/MPL) or LGPL, which keeps the
 project genuinely free to use, modify, and distribute — including
 commercially, if that ever changes — without being forced to open-source
-downstream users' code.
+downstream users' code. (MPL-2.0, `pikepdf`'s license, only requires
+changes to `pikepdf`'s own files to be shared.)
 
 ## Why PySide6 over PyQt6?
 
@@ -58,6 +60,18 @@ choice. We chose **`pypdf`** (MIT) instead to:
 `pypdf` does not handle rendering (turning a PDF page into a displayable
 image) — that gap is filled by Qt's own `QtPdf` module instead, which is
 built on Google's PDFium and ships with PySide6 at no extra licensing cost.
+
+## Why `pikepdf` for compression?
+
+Compressing needs two things `pypdf` does only partly: rewriting the whole
+file compactly (object streams, recompressed streams, unused objects and
+earlier revisions dropped) and replacing image data. `pikepdf` wraps
+**qpdf**, the reference tool for lossless PDF restructuring, and is
+MPL-2.0 licensed with prebuilt Windows wheels. The usual alternatives give
+smaller files in some cases but are **AGPL** (Ghostscript, PyMuPDF; see
+above) and Ghostscript would also have to be shipped as a separate
+program. Images are downsampled and encoded as JPEG with **Pillow**, which
+`reportlab` already depends on.
 
 ## Why `pyHanko` for cryptographic signing?
 

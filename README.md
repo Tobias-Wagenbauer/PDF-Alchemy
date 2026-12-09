@@ -37,6 +37,7 @@ without ads, subscriptions, or uploading files to a server.
 | **Remove pages** | Delete selected pages from a document |
 | **Split PDF** | Cut a document into multiple PDFs by page range |
 | **Print** | Print via the native Windows print dialog |
+| **Compress** | Save a smaller copy: lossless cleanup and/or image compression in three levels |
 | **Save / Save As** | Standard file save workflow, with autosave recovery |
 | **Export** | Export pages to images (PNG/JPEG) or extract text |
 
@@ -51,9 +52,10 @@ and status tracking.
 - **PDF editing:** [`pypdf`](https://pypdf.readthedocs.io/) (merge, split, rotate, remove pages)
 - **Signing:** [`reportlab`](https://www.reportlab.com/opensource/) (visual stamp overlays) and [`pyHanko`](https://github.com/MatthiasValvekens/pyHanko) (cryptographic PAdES signatures)
 - **Printing:** Qt's `QPrinter` / `QPrintDialog`
+- **Compression:** [`pikepdf`](https://pikepdf.readthedocs.io/) (qpdf) + Pillow
 - **Packaging:** [PyInstaller](https://pyinstaller.org/) + [Inno Setup](https://jrsoftware.org/isinfo.php)
 
-All chosen libraries are MIT/BSD/LGPL-licensed, keeping the project free to
+All chosen libraries are MIT/BSD/MPL/LGPL-licensed, keeping the project free to
 use, modify, and distribute. See [`docs/TECH_STACK.md`](docs/TECH_STACK.md)
 for the full rationale, including why libraries like PyMuPDF were
 deliberately avoided (AGPL licensing).

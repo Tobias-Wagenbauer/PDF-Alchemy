@@ -1,5 +1,5 @@
 """Small line icons painted in code (close, pop-out, more, fit, merge, add page,
-grip, print).
+grip, print, compress).
 
 Painting them keeps the icon set tiny and theme-aware without shipping
 image files; they follow the outline style described in docs/DESIGN.md.
@@ -142,6 +142,18 @@ def _paint_grip(painter: QPainter, color: QColor) -> None:
         painter.drawLine(QPointF(3.5, y), QPointF(12.5, y))
 
 
+def _paint_compress(painter: QPainter, color: QColor) -> None:
+    painter.setPen(_pen(color))
+    # Two arrows pressing down on / up against a line.
+    painter.drawLine(QPointF(2.5, 8.0), QPointF(13.5, 8.0))
+    painter.drawLine(QPointF(8.0, 1.5), QPointF(8.0, 5.5))
+    painter.drawPolyline([QPointF(5.75, 3.5), QPointF(8.0, 5.5), QPointF(10.25, 3.5)])
+    painter.drawLine(QPointF(8.0, 14.5), QPointF(8.0, 10.5))
+    painter.drawPolyline(
+        [QPointF(5.75, 12.5), QPointF(8.0, 10.5), QPointF(10.25, 12.5)]
+    )
+
+
 def _pen(color: QColor) -> QPen:
     pen = QPen(color, 1.4)
     pen.setCapStyle(Qt.PenCapStyle.RoundCap)
@@ -211,6 +223,11 @@ def grip_icon() -> QIcon:
 def print_icon() -> QIcon:
     """A printer with a sheet coming out ("print")."""
     return _make_icon(_paint_print)
+
+
+def compress_icon() -> QIcon:
+    """Two arrows pressing against a line ("compress")."""
+    return _make_icon(_paint_compress)
 
 
 def fit_width_icon() -> QIcon:

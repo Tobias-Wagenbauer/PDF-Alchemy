@@ -6,6 +6,8 @@ The File menu saves the current tab's document (Save / Save As / Save a
 Copy) and prints it (Print, Ctrl+P); the tab menu prints all selected tabs,
 one print dialog and job per document. The Edit menu's "Merge with..."
 merges the current document with other open ones, like the tab menu's.
+"Compress..." (Edit menu: the current document; tab menu: the selected ones)
+saves a smaller copy of each document and opens it.
 Closing a tab or the window asks
 what to do with unsaved changes. The Help menu lists the keyboard shortcuts
 (F1) and shows the About dialog (see ``ui/help/``).
@@ -34,9 +36,23 @@ from PySide6.QtPdf import QPdfDocument
 from PySide6.QtPrintSupport import QPrinter
 from PySide6.QtWidgets import QMainWindow, QMessageBox, QSplitter
 
+from pdfalchemy.core.compress import (
+    CompressionError,
+    CompressionResult,
+    CompressionSettings,
+    ImageLevel,
+)
 from pdfalchemy.core.document import PdfDocument
-from pdfalchemy.core.info import DocumentInfo, read_document_info, read_file_status
+from pdfalchemy.core.info import (
+    DocumentInfo,
+    format_size,
+    read_document_info,
+    read_file_status,
+    read_signatures,
+)
+from pdfalchemy.services.compress_service import run_compression
 from pdfalchemy.services.file_service import (
+    compressed_path_suggestion,
     copy_path_suggestion,
     in_directory,
     prompt_open_pdf_paths,
@@ -48,8 +64,10 @@ from pdfalchemy.services.print_service import (
     create_printer,
     print_document,
 )
+from pdfalchemy.ui.compress_dialog import CompressChoice, ask_compression_settings
 from pdfalchemy.ui.drop_overlay import DropOverlay, dropped_files
 from pdfalchemy.ui.help import AboutDialog, ShortcutsDialog, shortcut_sections
+from pdfalchemy.ui.icons import compress_icon
 from pdfalchemy.ui.merge import MergeView
 from pdfalchemy.ui.sidebar import DEFAULT_WIDTH as SIDEBAR_DEFAULT_WIDTH
 from pdfalchemy.ui.sidebar import SidebarPanel
@@ -63,6 +81,19 @@ _DEFAULT_TITLE = "PDF Alchemy"
 _GEOMETRY_KEY = "mainWindow/geometry"
 _LAST_DIRECTORY_KEY = "fileDialogs/lastDirectory"
 _DETAILS_GROUPS_KEY = "sidebar/expandedDetailsGroups"
+_COMPRESS_LOSSLESS_KEY = "compress/lossless"
+_COMPRESS_IMAGES_KEY = "compress/imageLevel"
+
+
+def compression_outcome(name: str, result: CompressionResult) -> str:
+    """``"a.pdf: 4.2 MB → 1.1 MB (−74%)"`` for the summary after compressing."""
+    sizes = (
+        f"{format_size(result.original_size)} → {format_size(result.compressed_size)}"
+    )
+    if not result.is_smaller:
+        return f"{name}: {sizes}, couldn't be made smaller"
+    percent = round(result.saved_fraction * 100)
+    return f"{name}: {sizes} ({f'−{percent}%' if percent >= 1 else '<1% smaller'})"
 
 
 def _same_file(first: str, second: str) -> bool:
@@ -91,6 +122,8 @@ class MainWindow(QMainWindow):
         # and kept, so the chosen printer and settings carry over.
         self._printer: QPrinter | None = None
         self._shortcuts_dialog: ShortcutsDialog | None = None
+        # The settings last chosen for compressing (read from QSettings first).
+        self._compression: CompressionSettings | None = None
         # Document details by document, with the bytes they were read from
         # (they're only read again after an edit).
         self._document_infos: weakref.WeakKeyDictionary[
@@ -105,6 +138,7 @@ class MainWindow(QMainWindow):
         self._tabs.close_requested.connect(self._close_tabs)
         self._tabs.merge_requested.connect(self._open_merge)
         self._tabs.print_requested.connect(self._print_tabs)
+        self._tabs.compress_requested.connect(self._compress_tabs)
         self._tabs.merge_arrangement_changed.connect(self._update_merge_documents)
         self._tabs.current_document_state_changed.connect(self._update_document_state)
         self._tabs.search_results_changed.connect(self._sidebar.update_search_results)
@@ -236,6 +270,9 @@ class MainWindow(QMainWindow):
         self.find_action.setShortcut(QKeySequence.StandardKey.Find)
         self.find_action.triggered.connect(self._sidebar.focus_search)
 
+        self.compress_action = QAction(compress_icon(), "Co&mpress...", self)
+        self.compress_action.triggered.connect(self._handle_compress)
+
         # Window-level shortcuts (Ctrl+Tab / Ctrl+Shift+Tab), not in a menu.
         self.next_tab_action = QAction("Next Tab", self)
         self.next_tab_action.setShortcuts(QKeySequence.StandardKey.NextChild)
@@ -276,6 +313,7 @@ class MainWindow(QMainWindow):
         self._merge_with_indices: list[int] = []
         edit_menu.addMenu(self.merge_with_menu)
         edit_menu.aboutToShow.connect(self._update_merge_with_menu)
+        edit_menu.addAction(self.compress_action)
 
         help_menu = self.menuBar().addMenu("&Help")
         help_menu.addAction(self.shortcuts_action)
@@ -482,6 +520,181 @@ class MainWindow(QMainWindow):
             )
             return False
 
+    # -- Compressing -------------------------------------------------------------
+
+    def _handle_compress(self) -> None:
+        if (viewer := self._tabs.current_viewer()) is not None:
+            self._compress([viewer])
+
+    def _compress_tabs(self, indices: list[int]) -> None:
+        viewers = [self._tabs.viewer_at(index) for index in indices]
+        self._compress([viewer for viewer in viewers if viewer is not None])
+
+    def _compress(self, viewers: list[PdfViewerWidget]) -> None:
+        """Save a compressed copy of each document, one after another.
+
+        Before each document the settings dialog asks how (prefilled with
+        the last settings), unless "Apply to all remaining documents" was
+        checked and the document isn't signed. Each copy is saved where the
+        user picks and opened; a summary of the size reductions follows.
+        Cancel in the dialog or the progress stops; the remaining documents
+        are left out.
+        """
+        viewers = [viewer for viewer in viewers if viewer.can_save]
+        previous = self._tabs.current_content()
+        settings = self._compression_settings()
+        ask = True
+        outcomes: list[str] = []
+        opened = False
+        for position, viewer in enumerate(viewers, start=1):
+            self._tabs.set_current_content(viewer)
+            name = viewer.title
+            data = self._compression_source(viewer)
+            if data is None:
+                continue
+            signed = bool(read_signatures(data))
+            if ask or signed:
+                answer = ask_compression_settings(
+                    self,
+                    name,
+                    settings,
+                    position=position,
+                    count=len(viewers),
+                    signed=signed,
+                    # Asked again only because of the signature.
+                    apply_to_remaining=not ask,
+                )
+                if answer.choice is CompressChoice.CANCEL:
+                    break
+                settings = answer.settings
+                self._remember_compression_settings(settings)
+                if answer.choice is CompressChoice.SKIP:
+                    continue
+                ask = not answer.apply_to_remaining
+            title = (
+                f"{name} ({position} of {len(viewers)})" if len(viewers) > 1 else name
+            )
+            try:
+                result = run_compression(self, title, data, settings)
+            except CompressionError as error:
+                QMessageBox.warning(
+                    self,
+                    "Could not compress",
+                    f'Failed to compress "{name}".\n\nReason: {error}',
+                )
+                outcomes.append(f"{name}: couldn't be compressed")
+                continue
+            if result is None:
+                break
+            outcome = compression_outcome(name, result)
+            if result.is_smaller:
+                saved_path = self._save_compressed(viewer, result.data)
+                opened = opened or bool(saved_path)
+                outcome += (
+                    f", saved as {Path(saved_path).name}"
+                    if saved_path
+                    else ", not saved"
+                )
+            else:
+                outcome += ", not saved"
+            outcomes.append(outcome)
+        if not opened and previous is not None:
+            self._tabs.set_current_content(previous)
+        if outcomes:
+            self._show_compression_summary(outcomes)
+
+    def _compression_source(self, viewer: PdfViewerWidget) -> bytes | None:
+        """The PDF to compress; asks about unsaved edits first (``None``: skip)."""
+        if not viewer.is_modified:
+            return viewer.pdf_data()
+        answer = self._ask_save_before_compressing(viewer)
+        if answer == QMessageBox.StandardButton.Save:
+            return viewer.pdf_data() if self._save(viewer) else None
+        if answer != QMessageBox.StandardButton.Discard or not viewer.file_path:
+            return None
+        try:
+            return Path(viewer.file_path).read_bytes()
+        except OSError as error:
+            QMessageBox.warning(
+                self,
+                "Could not compress",
+                f"Failed to read:\n{viewer.file_path}\n\n"
+                f"Reason: {_save_error_reason(error)}",
+            )
+            return None
+
+    def _ask_save_before_compressing(
+        self, viewer: PdfViewerWidget
+    ) -> QMessageBox.StandardButton:
+        """Save / Use Saved Version / Cancel for a document with unsaved changes."""
+        box = QMessageBox(
+            QMessageBox.Icon.Question,
+            "Unsaved changes",
+            f'"{viewer.title}" has unsaved changes.',
+            QMessageBox.StandardButton.Save
+            | QMessageBox.StandardButton.Discard
+            | QMessageBox.StandardButton.Cancel,
+            self,
+        )
+        box.setInformativeText(
+            "Save them and compress the document, or compress the version "
+            "last saved without them?"
+        )
+        use_saved = box.button(QMessageBox.StandardButton.Discard)
+        use_saved.setText("Use Saved Version")
+        use_saved.setEnabled(bool(viewer.file_path))
+        box.setDefaultButton(QMessageBox.StandardButton.Save)
+        box.setEscapeButton(QMessageBox.StandardButton.Cancel)
+        return QMessageBox.StandardButton(box.exec())
+
+    def _save_compressed(self, viewer: PdfViewerWidget, data: bytes) -> str:
+        """Ask where to save the compressed copy, save and open it ("" if not saved)."""
+        suggestion = compressed_path_suggestion(viewer.file_path or viewer.title)
+        while True:
+            file_path = self._prompt_save_path("Save Compressed Copy", suggestion)
+            if not file_path:
+                return ""
+            # The open document would no longer match its file.
+            if self._tabs.index_of_path(file_path) < 0:
+                break
+            QMessageBox.warning(
+                self,
+                "File is open",
+                f"{Path(file_path).name} is open in a tab.\n\n"
+                "Close that tab first, or choose a different name.",
+            )
+            suggestion = file_path
+        try:
+            Path(file_path).write_bytes(data)
+        except OSError as error:
+            self._show_save_error(file_path, error)
+            return ""
+        self.open_path(file_path)
+        return file_path
+
+    def _show_compression_summary(self, outcomes: list[str]) -> None:
+        QMessageBox.information(self, "Compression finished", "\n".join(outcomes))
+
+    def _compression_settings(self) -> CompressionSettings:
+        if self._compression is not None:
+            return self._compression
+        default = CompressionSettings()
+        settings = self._settings()
+        if settings is None:
+            return default
+        lossless = settings.value(_COMPRESS_LOSSLESS_KEY, default.lossless, type=bool)
+        level = settings.value(_COMPRESS_IMAGES_KEY, default.image_level.name)
+        return CompressionSettings(
+            bool(lossless),
+            ImageLevel.__members__.get(str(level), default.image_level),
+        )
+
+    def _remember_compression_settings(self, compression: CompressionSettings) -> None:
+        self._compression = compression
+        if (settings := self._settings()) is not None:
+            settings.setValue(_COMPRESS_LOSSLESS_KEY, compression.lossless)
+            settings.setValue(_COMPRESS_IMAGES_KEY, compression.image_level.name)
+
     # -- Unsaved changes ------------------------------------------------------
 
     def _resolve_unsaved_changes(self, contents: list[TabContent]) -> bool:
@@ -558,6 +771,9 @@ class MainWindow(QMainWindow):
         self.save_as_action.setEnabled(can_save)
         self.save_copy_action.setEnabled(can_save)
         self.print_action.setEnabled(can_save)
+        self.compress_action.setEnabled(
+            can_save and isinstance(content, PdfViewerWidget)
+        )
         self.save_action.setEnabled(
             can_save and (content.is_modified or content.file_path is None)
         )

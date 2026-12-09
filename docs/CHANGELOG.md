@@ -9,6 +9,17 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Compress: Edit → Compress... (current document) and the tab menu's
+  "Compress..." / "Compress N documents..." (selected tabs) save a smaller
+  copy of each document. Choose a lossless cleanup (pages look the same)
+  and/or image compression (Low 300 DPI, Medium 150 DPI, High 96 DPI, as
+  JPEG); the last settings are remembered. For several documents the
+  dialog comes before each one, with "Skip" and "Apply to all remaining
+  documents". Signed documents get a warning that the copy's signature
+  won't be valid; unsaved edits are saved first or left out. A progress
+  dialog shows each step (cancellable). Each copy is saved as
+  `<name>_compressed.pdf` (suggested next to the original) and opened; a
+  summary shows how much smaller each one got. New dependency: `pikepdf`.
 - Sidebar file details: for document tabs, the bottom of the sidebar shows
   details of the document in four collapsible groups — File (name, folder,
   size, last modified, saved / unsaved / read-only; clicking the folder

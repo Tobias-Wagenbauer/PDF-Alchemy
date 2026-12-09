@@ -7,7 +7,7 @@ from PySide6.QtGui import QAction, QKeyEvent, QMouseEvent
 from PySide6.QtWidgets import QLabel, QMenu, QWidget, QWidgetAction
 
 from pdfalchemy.core.merge import MAX_MERGE_SOURCES
-from pdfalchemy.ui.icons import close_icon, merge_icon, print_icon
+from pdfalchemy.ui.icons import close_icon, compress_icon, merge_icon, print_icon
 
 #: The header is elided beyond this width (px) so long file names don't
 #: stretch the menu across the screen.
@@ -26,6 +26,11 @@ def menu_title(names: list[str]) -> str:
 def print_label(count: int) -> str:
     """``"Print..."`` for one tab, ``"Print 3 documents..."`` for three."""
     return f"Print {count} documents..." if count > 1 else "Print..."
+
+
+def compress_label(count: int) -> str:
+    """``"Compress..."`` for one document, ``"Compress 3 documents..."`` for three."""
+    return f"Compress {count} documents..." if count > 1 else "Compress..."
 
 
 class _CheckListMenu(QMenu):
@@ -110,7 +115,9 @@ class MergeWithMenu(_CheckListMenu):
 class TabContextMenu(QMenu):
     """Names the tab(s) it applies to in a header, followed by the actions.
 
-    "Print..." prints the tab(s), each as its own print job. For a single
+    "Print..." prints the tab(s), each as its own print job, and
+    "Compress..." compresses the ``document_count`` documents among them
+    (default: all). For a single
     tab, "Merge with..." (a :class:`MergeWithMenu`) lists ``merge_candidates``
     (names of the other documents) to check; for several, "Merge all files"
     merges them, if ``selection_mergeable`` and within
@@ -119,6 +126,7 @@ class TabContextMenu(QMenu):
 
     close_requested = Signal()
     print_requested = Signal()
+    compress_requested = Signal()
     #: Emitted with the positions (in ``merge_candidates``) of the checked
     #: documents to merge the tab with.
     merge_with_requested = Signal(list)
@@ -130,6 +138,7 @@ class TabContextMenu(QMenu):
         parent: QWidget | None = None,
         merge_candidates: list[str] | None = None,
         selection_mergeable: bool = True,
+        document_count: int | None = None,
     ) -> None:
         super().__init__(parent)
         self.setObjectName("tabContextMenu")
@@ -153,6 +162,12 @@ class TabContextMenu(QMenu):
 
         self.print_action = self.addAction(print_icon(), print_label(len(names)))
         self.print_action.triggered.connect(self.print_requested)
+        documents = len(names) if document_count is None else document_count
+        self.compress_action = self.addAction(
+            compress_icon(), compress_label(documents)
+        )
+        self.compress_action.setEnabled(documents > 0)
+        self.compress_action.triggered.connect(self.compress_requested)
         self.addSeparator()
 
         self.merge_with_menu: MergeWithMenu | None = None

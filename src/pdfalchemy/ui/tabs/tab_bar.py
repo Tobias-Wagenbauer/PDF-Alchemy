@@ -108,6 +108,10 @@ class DocumentTabBar(QTabBar):
     #: Emitted with the (ascending) indices of the selected tabs to print.
     print_requested = Signal(list)
 
+    #: Emitted with the (ascending) indices of the selected document tabs
+    #: to compress.
+    compress_requested = Signal(list)
+
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("documentTabBar")
@@ -204,15 +208,18 @@ class DocumentTabBar(QTabBar):
             return None
         targets = list(self._selected)
         indices = self.selected_indices()
+        documents = [b for b in targets if self.is_document_tab(self._index_of(b))]
         others = [self._buttons_at(i) for i in self.merge_candidates(index)]
         menu = TabContextMenu(
             [self.tabText(i) for i in indices],
             self,
             merge_candidates=[self.tabText(self._index_of(b)) for b in others],
             selection_mergeable=all(self.is_document_tab(i) for i in indices),
+            document_count=len(documents),
         )
         menu.close_requested.connect(lambda: self._request_close(targets))
         menu.print_requested.connect(lambda: self._request_print(targets))
+        menu.compress_requested.connect(lambda: self._request_compress(documents))
         menu.merge_with_requested.connect(
             lambda positions: self._request_merge(
                 [targets[0], *(others[p] for p in positions)]
@@ -239,6 +246,11 @@ class DocumentTabBar(QTabBar):
         indices = sorted(i for i in (self._index_of(b) for b in targets) if i >= 0)
         if indices:
             self.print_requested.emit(indices)
+
+    def _request_compress(self, targets: list[QWidget]) -> None:
+        indices = sorted(i for i in (self._index_of(b) for b in targets) if i >= 0)
+        if indices:
+            self.compress_requested.emit(indices)
 
     def _request_merge(self, targets: list[QWidget]) -> None:
         indices = [i for i in (self._index_of(b) for b in targets) if i >= 0]

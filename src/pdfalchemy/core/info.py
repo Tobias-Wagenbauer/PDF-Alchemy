@@ -191,6 +191,18 @@ def read_document_info(data: bytes) -> DocumentInfo:
     )
 
 
+def read_signatures(data: bytes) -> tuple[SignatureInfo, ...]:
+    """Only the digital signatures of the PDF ``data`` (none if it can't be read).
+
+    Much quicker than :func:`read_document_info` for long documents.
+    """
+    try:
+        reader = PdfReader(BytesIO(data))
+    except _PARSE_ERRORS:
+        return ()
+    return _attempt(lambda: _signatures(reader, data), ())
+
+
 def page_size_label(width_pt: float, height_pt: float) -> str:
     """``"A4 portrait"``, ``"Letter landscape"`` or ``"200 × 300 mm"``."""
     width, height = width_pt / _POINTS_PER_MM, height_pt / _POINTS_PER_MM

@@ -79,6 +79,12 @@ def copy_path_suggestion(file_path: str | None) -> str:
     return str(path.with_name(f"{path.stem} - Copy{path.suffix or '.pdf'}"))
 
 
+def compressed_path_suggestion(file_path: str) -> str:
+    """Suggested path for a compressed copy: ``name_compressed.pdf`` beside it."""
+    path = Path(file_path)
+    return str(path.with_name(f"{path.stem}_compressed{path.suffix or '.pdf'}"))
+
+
 def show_in_explorer(file_path: str) -> None:
     """Open the file's folder in Explorer with the file selected.
 

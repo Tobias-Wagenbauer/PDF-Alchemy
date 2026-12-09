@@ -712,6 +712,43 @@ QTreeWidget#shortcutsTree QHeaderView::section {
     padding: 6px 8px;
 }
 
+/* ---------- Compress dialog ---------- */
+
+QDialog#compressDialog {
+    background-color: #1A1A1D;
+}
+
+QLabel#compressWarning {
+    color: #F59E0B;
+}
+
+QDialog#compressDialog QCheckBox::indicator,
+QDialog#compressDialog QRadioButton::indicator {
+    width: 12px;
+    height: 12px;
+    border: 1px solid #45444D;
+    background-color: #121214;
+}
+
+QDialog#compressDialog QCheckBox::indicator {
+    border-radius: 3px;
+}
+
+QDialog#compressDialog QRadioButton::indicator {
+    border-radius: 7px;
+}
+
+QDialog#compressDialog QCheckBox::indicator:checked,
+QDialog#compressDialog QRadioButton::indicator:checked {
+    background-color: #7C3AED;
+    border: 1px solid #7C3AED;
+}
+
+QDialog#compressDialog QCheckBox::indicator:hover,
+QDialog#compressDialog QRadioButton::indicator:hover {
+    border: 1px solid #8B5CF6;
+}
+
 /* ---------- Tooltips ---------- */
 
 QToolTip {

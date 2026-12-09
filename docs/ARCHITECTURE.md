@@ -63,8 +63,14 @@ UI library**. This is the layer unit tests target directly.
 - `info.py` — read-only details for the sidebar: `read_document_info()`
   (PDF version, page sizes, text layer, metadata, encryption, digital
   signatures — detected and their byte ranges checked against the file,
-  not cryptographically verified) and `read_file_status()` (size,
-  modification time, read-only).
+  not cryptographically verified), `read_signatures()` (just the
+  signatures, quicker) and `read_file_status()` (size, modification time,
+  read-only).
+- `compress.py` — `compress_pdf()`: a lossless cleanup (`pikepdf`/qpdf
+  rewrite with object streams, duplicates stored once) and/or image
+  downsampling to an `ImageLevel`'s resolution at the images' shown size,
+  re-encoded as JPEG with Pillow. Reports progress per step through a
+  callback, which may raise to cancel.
 
 ### `services/` — cross-cutting application services
 
@@ -75,6 +81,8 @@ logic.
   pipeline: `print_document()` asks for the settings with the native dialog
   and prints one document (PDF bytes) as one job, rendering its pages via
   `QPdfDocument` and fitting them to the paper.
+- `compress_service.py` — `run_compression()`: runs `compress_pdf()` on a
+  worker thread behind a cancellable progress dialog.
 - `file_service.py` — open/save dialogs, file association handling, path
   utilities, and `show_in_explorer()` (the file selected in its folder).
 - `recent_files.py` — tracks recently opened files, persisted between
@@ -93,8 +101,13 @@ All PySide6-specific code lives here. Widgets call into `services/` and
   Save / Save As / Save a Copy and Print actions (File menu: current tab
   only; the tab menu prints the selection, one dialog and job per
   document), the Edit menu's "Merge with..." (the current document with
-  the other open documents) and asks about unsaved changes before tabs or
+  the other open documents), Compress (Edit menu: current document; tab
+  menu: the selected ones — settings dialog per document, progress,
+  save dialog per copy, then a summary) and asks about unsaved changes before tabs or
   the window close. Accepts PDF files dropped anywhere on the window.
+- `compress_dialog.py` — `CompressDialog`: lossless cleanup and image
+  level for one document, with a signature warning, and "Skip" / "Apply to
+  all remaining documents" when compressing several.
 - `drop_overlay.py` — `dropped_files()` (the PDFs a drag carries) and
   `DropOverlay`, shown over the window while PDFs are dragged over it.
 - `tabs/` — document tabs package:
@@ -113,7 +126,8 @@ All PySide6-specific code lives here. Widgets call into `services/` and
     (tracked per tab, so it survives reordering) and the context menu.
     Tabs not showing a document (merge tabs) have no "..." button or menu.
   - `tab_menu.py` — `TabContextMenu`, headed by the target tab name(s), with
-    "Print..." ("Print N documents..." for several), "Merge with..." (a
+    "Print..." ("Print N documents..." for several), "Compress..."
+    ("Compress N documents..."), "Merge with..." (a
     checklist of the other documents) for one tab or "Merge all files" for
     several, and Close. `MergeWithMenu` (the "Merge with..." checklist) is
     also used by the Edit menu.

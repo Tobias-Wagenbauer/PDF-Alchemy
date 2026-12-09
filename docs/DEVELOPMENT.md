@@ -80,6 +80,7 @@ pip freeze > requirements.txt
 | pypdf | 6.20.1 | PDF merge/split/rotate/remove |
 | reportlab | 5.0.1 | Signature stamp overlays |
 | pyhanko | 0.37.0 | Cryptographic (PAdES) signing |
+| pikepdf | 10.18.4 | PDF compression (qpdf rewrite + images) |
 | pytest | 9.1.1 | Testing |
 | pytest-qt | 4.5.0 | Qt widget testing |
 | pyinstaller | 6.22.3 | Standalone `.exe` packaging |

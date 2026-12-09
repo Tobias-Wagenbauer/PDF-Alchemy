@@ -74,6 +74,10 @@ class DocumentTabWidget(QWidget):
     #: print, each as its own print job.
     print_requested = Signal(list)
 
+    #: Emitted with the (ascending) indices of the document tabs the user
+    #: wants to compress.
+    compress_requested = Signal(list)
+
     #: The current merge tab's ``arrangement_changed``.
     merge_arrangement_changed = Signal()
 
@@ -92,6 +96,7 @@ class DocumentTabWidget(QWidget):
         self._tab_bar.close_requested.connect(self.close_requested)
         self._tab_bar.merge_requested.connect(self.merge_requested)
         self._tab_bar.print_requested.connect(self.print_requested)
+        self._tab_bar.compress_requested.connect(self.compress_requested)
 
         self._tab_strip = QWidget(self)
         self._tab_strip.setObjectName("documentTabStrip")

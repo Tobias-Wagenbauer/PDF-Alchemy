@@ -18,6 +18,8 @@ dependencies = [
     "reportlab>=5.0",  # Visual signature stamp overlays
     "pyhanko>=0.37",   # Cryptographic (PAdES) PDF signing
     "asn1crypto>=1.5", # Signer names/times in the file details (comes with pyHanko)
+    "pikepdf>=10.0",   # Compress: lossless rewrite (qpdf) + image recompression
+    "Pillow>=12.0",    # Compress: downsampling/JPEG encoding (comes with reportlab)
 ]
 
 [project.optional-dependencies]
