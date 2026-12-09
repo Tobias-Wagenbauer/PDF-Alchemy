@@ -16,6 +16,7 @@ be added later.
 from __future__ import annotations
 
 import os
+import weakref
 from pathlib import Path
 
 from pypdf.errors import PyPdfError
@@ -33,11 +34,14 @@ from PySide6.QtPdf import QPdfDocument
 from PySide6.QtPrintSupport import QPrinter
 from PySide6.QtWidgets import QMainWindow, QMessageBox, QSplitter
 
+from pdfalchemy.core.document import PdfDocument
+from pdfalchemy.core.info import DocumentInfo, read_document_info, read_file_status
 from pdfalchemy.services.file_service import (
     copy_path_suggestion,
     in_directory,
     prompt_open_pdf_paths,
     prompt_save_pdf_path,
+    show_in_explorer,
 )
 from pdfalchemy.services.print_service import (
     PrintError,
@@ -49,6 +53,7 @@ from pdfalchemy.ui.help import AboutDialog, ShortcutsDialog, shortcut_sections
 from pdfalchemy.ui.merge import MergeView
 from pdfalchemy.ui.sidebar import DEFAULT_WIDTH as SIDEBAR_DEFAULT_WIDTH
 from pdfalchemy.ui.sidebar import SidebarPanel
+from pdfalchemy.ui.sidebar.details_section import detail_rows
 from pdfalchemy.ui.tabs import DocumentTabWidget
 from pdfalchemy.ui.tabs.document_tabs import TabContent
 from pdfalchemy.ui.tabs.tab_menu import MergeWithMenu
@@ -57,6 +62,7 @@ from pdfalchemy.ui.viewer import PdfViewerWidget
 _DEFAULT_TITLE = "PDF Alchemy"
 _GEOMETRY_KEY = "mainWindow/geometry"
 _LAST_DIRECTORY_KEY = "fileDialogs/lastDirectory"
+_DETAILS_GROUPS_KEY = "sidebar/expandedDetailsGroups"
 
 
 def _same_file(first: str, second: str) -> bool:
@@ -85,6 +91,11 @@ class MainWindow(QMainWindow):
         # and kept, so the chosen printer and settings carry over.
         self._printer: QPrinter | None = None
         self._shortcuts_dialog: ShortcutsDialog | None = None
+        # Document details by document, with the bytes they were read from
+        # (they're only read again after an edit).
+        self._document_infos: weakref.WeakKeyDictionary[
+            PdfDocument, tuple[bytes, DocumentInfo | None]
+        ] = weakref.WeakKeyDictionary()
 
         self._tabs = DocumentTabWidget(self)
         self._sidebar = SidebarPanel(self)
@@ -108,6 +119,8 @@ class MainWindow(QMainWindow):
         self._sidebar.merge_append_requested.connect(self._append_merge_sources)
         self._sidebar.merge_interleave_requested.connect(self._interleave_merge_sources)
         self._sidebar.merge_save_requested.connect(self._handle_save)
+        self._sidebar.details_groups_changed.connect(self._remember_details_groups)
+        self._sidebar.reveal_file_requested.connect(self._reveal_file)
 
         splitter = QSplitter(Qt.Orientation.Horizontal, self)
         splitter.addWidget(self._tabs)
@@ -125,6 +138,7 @@ class MainWindow(QMainWindow):
 
         self._create_actions()
         self._create_menu()
+        self._restore_details_groups()
         self._update_document_state()
         self._restore_window_geometry()
 
@@ -157,6 +171,21 @@ class MainWindow(QMainWindow):
     def _remember_directory(self, file_path: str) -> None:
         if (settings := self._settings()) is not None:
             settings.setValue(_LAST_DIRECTORY_KEY, str(Path(file_path).parent))
+
+    def _restore_details_groups(self) -> None:
+        settings = self._settings()
+        if settings is None:
+            return
+        value = settings.value(_DETAILS_GROUPS_KEY)
+        if isinstance(value, str):
+            # Stored as one comma-separated string ("" if all collapsed).
+            value = value.split(",")
+        if isinstance(value, list):
+            self._sidebar.set_expanded_details_groups(str(key) for key in value)
+
+    def _remember_details_groups(self, keys: list[str]) -> None:
+        if (settings := self._settings()) is not None:
+            settings.setValue(_DETAILS_GROUPS_KEY, ",".join(keys))
 
     def _prompt_save_path(self, title: str, suggested_path: str) -> str:
         file_path = prompt_save_pdf_path(
@@ -532,6 +561,37 @@ class MainWindow(QMainWindow):
         self.save_action.setEnabled(
             can_save and (content.is_modified or content.file_path is None)
         )
+        self._update_file_details()
+
+    def _update_file_details(self) -> None:
+        """Show the current document's details in the sidebar (none for merges)."""
+        content = self._tabs.current_content()
+        pdf = content.pdf if isinstance(content, PdfViewerWidget) else None
+        if pdf is None or pdf.file_path is None:
+            self._sidebar.clear_file_details()
+            return
+        self._sidebar.set_file_details(
+            detail_rows(
+                pdf.file_path,
+                pdf.is_modified,
+                read_file_status(pdf.file_path),
+                self._document_info(pdf),
+            )
+        )
+
+    def _document_info(self, pdf: PdfDocument) -> DocumentInfo | None:
+        cached = self._document_infos.get(pdf)
+        if cached is not None and cached[0] is pdf.data:
+            return cached[1]
+        try:
+            info = read_document_info(pdf.data)
+        except PyPdfError, ValueError:
+            info = None
+        self._document_infos[pdf] = (pdf.data, info)
+        return info
+
+    def _reveal_file(self, file_path: str) -> None:
+        show_in_explorer(file_path)
 
     def _update_sidebar(self, current_page: int, page_count: int) -> None:
         if page_count <= 0:

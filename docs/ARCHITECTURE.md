@@ -60,6 +60,11 @@ UI library**. This is the layer unit tests target directly.
 - `signing.py` — visual signature stamping (`reportlab` overlay merged onto a
   page) and cryptographic PAdES signing (`pyHanko`).
 - `export.py` — render pages to images, extract text.
+- `info.py` — read-only details for the sidebar: `read_document_info()`
+  (PDF version, page sizes, text layer, metadata, encryption, digital
+  signatures — detected and their byte ranges checked against the file,
+  not cryptographically verified) and `read_file_status()` (size,
+  modification time, read-only).
 
 ### `services/` — cross-cutting application services
 
@@ -71,7 +76,7 @@ logic.
   and prints one document (PDF bytes) as one job, rendering its pages via
   `QPdfDocument` and fitting them to the paper.
 - `file_service.py` — open/save dialogs, file association handling, path
-  utilities.
+  utilities, and `show_in_explorer()` (the file selected in its folder).
 - `recent_files.py` — tracks recently opened files, persisted between
   sessions.
 - `settings.py` — application preferences storage (e.g. theme, default
@@ -162,7 +167,11 @@ All PySide6-specific code lives here. Widgets call into `services/` and
   to rearrange and checked to show; Quick merge: Append and Interleave,
   which share a panel with a reorderable checklist of the documents and an
   "Append now" / "Interleave now" button;
-  Detailed merge: empty for now). New sidebar
+  Detailed merge: empty for now). `details_section.py` holds the file
+  details shown at the bottom for document tabs (File / Document /
+  Metadata / Security, each collapsible; `detail_rows()` turns
+  `core.info`'s facts into rows), in a scroll area that is as tall as its
+  content when there's room. New sidebar
   content such as page thumbnails is added as another section here without
   growing `SidebarPanel`.
 - `help/` — Help menu dialogs: `shortcuts.py` (the shortcut list shown in

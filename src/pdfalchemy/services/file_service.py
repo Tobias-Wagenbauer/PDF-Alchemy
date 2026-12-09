@@ -8,8 +8,11 @@ isolated to the services layer instead of leaking into ui/ widgets.
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
+from PySide6.QtCore import QProcess, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFileDialog, QWidget
 
 _PDF_FILTER = "PDF Files (*.pdf)"
@@ -74,3 +77,22 @@ def copy_path_suggestion(file_path: str | None) -> str:
         return "Copy.pdf"
     path = Path(file_path)
     return str(path.with_name(f"{path.stem} - Copy{path.suffix or '.pdf'}"))
+
+
+def show_in_explorer(file_path: str) -> None:
+    """Open the file's folder in Explorer with the file selected.
+
+    If the file is gone, its folder is opened (if that still exists).
+    """
+    native_path = os.path.normpath(os.path.abspath(file_path))
+    if os.path.exists(native_path) and os.name == "nt":
+        process = QProcess()
+        process.setProgram("explorer.exe")
+        # Explorer needs exactly `/select,"path"`, which Qt's own argument
+        # quoting wouldn't produce for paths with spaces.
+        process.setNativeArguments(f'/select,"{native_path}"')
+        process.startDetached()
+        return
+    folder = os.path.dirname(native_path)
+    if os.path.isdir(folder):
+        QDesktopServices.openUrl(QUrl.fromLocalFile(folder))

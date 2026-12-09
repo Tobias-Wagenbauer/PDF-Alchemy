@@ -204,6 +204,21 @@ Borders are always **1px**, using the `border` token above — no shadows.
   replacement confirmed). Then "Detailed merge". At the bottom of the panel
   (above the logo), a full-width primary button "Save merged document..."
   (semibold, 8px/12px padding), disabled while the merge has no pages.
+- **Sidebar file details (document tab):** at the bottom of the panel,
+  above the logo, four collapsible groups — File, Document, Metadata,
+  Security. Each header is a flat, full-width button "▸ Title" ("▾" when
+  expanded) in the heading style (`text.secondary`, caption, semibold),
+  `surface.2` with `text.primary` on hover; it turns `status.warning` with
+  a trailing "⚠" (and the warning as tooltip) when the group contains a
+  warning. Rows are indented 12px: the label (`text.secondary`, caption,
+  76px column) and the value (`text.primary`, caption), elided to one line
+  (in the middle for names and paths) with the full text as tooltip and a
+  right-click "Copy". Value tones: `text.disabled` "—" for unset values,
+  `accent.hover` for things to notice (unsaved changes, missing text
+  layer) and for the clickable folder (`text.primary` on hover),
+  `status.warning` for full-width wrapped warnings (e.g. unsaved edits to
+  a signed document). The groups sit at the bottom of the free space and
+  scroll when the window is too short.
 - **Drop overlay:** while PDF files are dragged over the window, it is
   covered by a `surface.0` scrim (92% opaque) with a 16px inset frame:
   `accent.muted` fill, 2px dashed `accent.default` border, `radius.md`.

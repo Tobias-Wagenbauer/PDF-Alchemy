@@ -17,6 +17,7 @@ dependencies = [
     "pypdf>=6.20",     # PDF read/write/merge/split/rotate
     "reportlab>=5.0",  # Visual signature stamp overlays
     "pyhanko>=0.37",   # Cryptographic (PAdES) PDF signing
+    "asn1crypto>=1.5", # Signer names/times in the file details (comes with pyHanko)
 ]
 
 [project.optional-dependencies]

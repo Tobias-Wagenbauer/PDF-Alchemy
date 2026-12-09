@@ -1,7 +1,8 @@
 """Right-hand sidebar panel.
 
 Composes the sidebar sections into one column: page position and search for
-a document tab, or the merge sections for a merge tab.
+a document tab (with the file details at the bottom), or the merge sections
+for a merge tab.
 New sections (e.g. page thumbnails, document outline) are added as their own
 widgets in this package, without restructuring `MainWindow`'s layout — see
 docs/ARCHITECTURE.md and docs/FEATURES.md.
@@ -9,11 +10,22 @@ docs/ARCHITECTURE.md and docs/FEATURES.md.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QKeySequence, QPixmap
-from PySide6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWidget
+from collections.abc import Iterable
+
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, Signal
+from PySide6.QtGui import QKeySequence, QPixmap, QResizeEvent
+from PySide6.QtWidgets import (
+    QFrame,
+    QLabel,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QVBoxLayout,
+    QWidget,
+)
 
 from pdfalchemy.paths import APP_ICON_PATH
+from pdfalchemy.ui.sidebar.details_section import DetailRow, FileDetailsSection
 from pdfalchemy.ui.sidebar.merge_sections import (
     DetailedMergeSection,
     MergeDocumentsSection,
@@ -28,6 +40,47 @@ DEFAULT_WIDTH = 240
 MINIMUM_WIDTH = 180
 
 _SECTION_SPACING = 20
+#: The file details shrink (and scroll) to no less than this when the
+#: window is too short to show them whole.
+_DETAILS_MINIMUM_HEIGHT = 60
+
+
+class _FitScrollArea(QScrollArea):
+    """A scroll area as tall as its content when there's room, scrolling when not."""
+
+    def __init__(self, widget: QWidget, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        self.setWidgetResizable(True)
+        self.setWidget(widget)
+        self.viewport().setAutoFillBackground(False)
+        widget.installEventFilter(self)
+
+    def sizeHint(self) -> QSize:
+        content = self.widget()
+        height = -1
+        # Wrapped text needs more height at the actual (narrow) width.
+        if content.hasHeightForWidth() and self.width() > 0:
+            height = content.heightForWidth(self.width() - 2 * self.frameWidth())
+        if height < 0:
+            height = content.sizeHint().height()
+        return QSize(super().sizeHint().width(), height + 2 * self.frameWidth())
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(0, min(self.sizeHint().height(), _DETAILS_MINIMUM_HEIGHT))
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        if event.size().width() != event.oldSize().width():
+            self.updateGeometry()
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        # The content's height changes when a group is expanded or collapsed.
+        if watched is self.widget() and event.type() == QEvent.Type.LayoutRequest:
+            self.updateGeometry()
+        return super().eventFilter(watched, event)
 
 
 class SidebarPanel(QWidget):
@@ -61,11 +114,20 @@ class SidebarPanel(QWidget):
     #: Emitted when the user clicks "Save merged document...".
     merge_save_requested = Signal()
 
+    #: Emitted with the keys of the expanded file details groups after the
+    #: user expanded or collapsed one.
+    details_groups_changed = Signal(list)
+
+    #: Emitted with the document's path when the user clicks its folder.
+    reveal_file_requested = Signal(str)
+
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("sidebarPanel")
         self.setMinimumWidth(MINIMUM_WIDTH)
         self.resize(DEFAULT_WIDTH, self.height())
+        self._merge_mode = False
+        self._has_details = False
 
         self._page_nav = PageNavSection(self)
         self._page_nav.page_jump_requested.connect(self.page_jump_requested)
@@ -116,12 +178,21 @@ class SidebarPanel(QWidget):
             )
         )
 
+        self._details = FileDetailsSection()
+        self._details.expanded_groups_changed.connect(self.details_groups_changed)
+        self._details.reveal_requested.connect(self.reveal_file_requested)
+        self._details_area = _FitScrollArea(self._details, self)
+        self._details_area.setObjectName("fileDetailsArea")
+        self._details_area.hide()
+
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(4)
         layout.addWidget(self._document_sections)
         layout.addWidget(self._merge_sections)
         layout.addStretch(1)
+        # Shown with the document sections, at the bottom of the panel.
+        layout.addWidget(self._details_area)
         # Shown with the merge sections, at the bottom of the panel.
         self._merge_save_button = QPushButton("Save merged document...", self)
         self._merge_save_button.setObjectName("mergeSaveButton")
@@ -134,9 +205,33 @@ class SidebarPanel(QWidget):
 
     def show_merge_sections(self, merge: bool) -> None:
         """Show the merge sections (``True``) or the document sections."""
+        self._merge_mode = merge
         self._document_sections.setVisible(not merge)
         self._merge_sections.setVisible(merge)
         self._merge_save_button.setVisible(merge)
+        self._update_details_visibility()
+
+    def set_file_details(self, rows: dict[str, list[DetailRow]]) -> None:
+        """Show the current document's details (see ``details_section.detail_rows``)."""
+        self._details.set_details(rows)
+        self._has_details = True
+        self._update_details_visibility()
+
+    def clear_file_details(self) -> None:
+        """Hide the file details (no document, or a merge tab)."""
+        self._has_details = False
+        self._update_details_visibility()
+
+    def expanded_details_groups(self) -> list[str]:
+        """Keys of the expanded file details groups."""
+        return self._details.expanded_groups()
+
+    def set_expanded_details_groups(self, keys: Iterable[str]) -> None:
+        """Expand exactly the file details groups ``keys``."""
+        self._details.set_expanded_groups(keys)
+
+    def _update_details_visibility(self) -> None:
+        self._details_area.setVisible(self._has_details and not self._merge_mode)
 
     def set_merge_documents(
         self,

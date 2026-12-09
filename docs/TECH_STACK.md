@@ -16,7 +16,7 @@ Versions are the ones pinned in [`requirements.txt`](../requirements.txt);
 | PDF rendering/viewing | Qt's built-in `QtPdf` module (`QPdfDocument`/`QPdfView`, search via `QPdfSearchModel`) | (with PySide6) | LGPLv3 (part of Qt/PySide6) |
 | PDF editing (merge/split/rotate/remove) | [`pypdf`](https://pypdf.readthedocs.io/) | 6.20.1 | MIT |
 | Visual signature stamping | [`reportlab`](https://www.reportlab.com/opensource/) | 5.0.1 | BSD |
-| Cryptographic signing (PAdES) | [`pyHanko`](https://github.com/MatthiasValvekens/pyHanko) (uses `cryptography`) | 0.37.0 | MIT |
+| Cryptographic signing (PAdES) | [`pyHanko`](https://github.com/MatthiasValvekens/pyHanko) (uses `cryptography`; its `asn1crypto` dependency also reads signer names/times for the sidebar's file details) | 0.37.0 | MIT |
 | Printing | Qt's `QPrinter` / `QPrintDialog` (part of PySide6) | (with PySide6) | LGPLv3 |
 | Packaging | [PyInstaller](https://pyinstaller.org/) (`pdfalchemy.spec`) | 6.22.3 | GPLv2 with a linking exception (safe for closed or open-source apps it bundles) |
 | Installer | [Inno Setup](https://jrsoftware.org/isinfo.php) 6 (`installer/pdfalchemy.iss`) | 6.x | Free for any use (custom license) |

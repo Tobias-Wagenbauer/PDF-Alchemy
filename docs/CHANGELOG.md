@@ -9,6 +9,16 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Sidebar file details: for document tabs, the bottom of the sidebar shows
+  details of the document in four collapsible groups — File (name, folder,
+  size, last modified, saved / unsaved / read-only; clicking the folder
+  shows the file in Explorer), Document (PDF version, page size, whether
+  the pages have a text layer or look scanned), Metadata (title, author,
+  subject, keywords, creator, producer, dates) and Security (digital
+  signatures with signer and time, encryption and its restrictions).
+  Signatures are detected, not verified. A signed document with unsaved
+  edits gets a warning that saving breaks the signatures. The expanded
+  groups are shared by all tabs and remembered across restarts.
 - Merge tab: several pages of one source document can be selected
   (Ctrl+click adds or removes a page, Shift+click selects the pages from
   the last clicked one; a plain click selects just one page, clicking next
