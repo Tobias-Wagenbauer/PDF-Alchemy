@@ -555,6 +555,12 @@ def test_merge_uses_a_snapshot_and_saving_turns_it_into_a_document_tab(
     assert bar.is_document_tab(2)
     assert window._sidebar._document_sections.isVisibleTo(window._sidebar)
     assert not window.save_action.isEnabled()
+    # Fitted to the real viewport, like the file opened in a new tab.
+    base_scale = viewer._zoom.base_scale
+    window._tabs.close_current()
+    window.open_path(target)
+    assert viewer is not window._tabs.current_viewer()
+    assert base_scale == pytest.approx(window._tabs.current_viewer()._zoom.base_scale)
 
 
 def test_sidebar_save_button_suggests_merged_pdf_next_to_the_first_document(

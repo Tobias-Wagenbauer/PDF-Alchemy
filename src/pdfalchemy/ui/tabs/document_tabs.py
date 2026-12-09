@@ -321,8 +321,13 @@ class DocumentTabWidget(QWidget):
             return
         viewer = PdfViewerWidget(self._stack)
         self._stack.addWidget(viewer)
+        current = self._stack.currentWidget()
+        # Shown before loading, so the initial fit-to-page uses the real
+        # viewport size rather than that of a not yet laid out widget.
+        self._stack.setCurrentWidget(viewer)
         if viewer.load(file_path) != QPdfDocument.Error.None_:
             # Keep the (saved) merge view rather than losing the tab.
+            self._stack.setCurrentWidget(current)
             self._stack.removeWidget(viewer)
             viewer.deleteLater()
             return
